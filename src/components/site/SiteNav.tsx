@@ -4,7 +4,7 @@ import { useMemo } from "react";
 import CardNav from "@/components/CardNav";
 import { useCatalogPresence } from "@/components/site/CatalogPresence";
 import { BRAND, CONTACT, PALETTE, THERAPEUTIC_AREAS } from "@/lib/brand";
-import { hasCatalog, type CatalogPresence } from "@/lib/catalog-presence";
+import { catalogLinks, type CatalogPresence } from "@/lib/catalog-presence";
 
 /**
  * Brand-configured wrapper around react-bits CardNav.
@@ -40,9 +40,9 @@ const itemsFor = (presence: CatalogPresence) => [
     })),
     links: [
       { label: "All therapeutic areas", href: "/therapeutics", ariaLabel: "Therapeutic areas" },
-      ...(hasCatalog(presence)
-        ? [{ label: "Products", href: "/products", ariaLabel: "Product catalogue" }]
-        : []),
+      // "Products" splits into its live categories; each appears with its
+      // first published product.
+      ...catalogLinks(presence).map((l) => ({ ...l, ariaLabel: l.label })),
       ...(presence.hasCollections
         ? [{ label: "Collections", href: "/products#collections", ariaLabel: "Collections" }]
         : []),

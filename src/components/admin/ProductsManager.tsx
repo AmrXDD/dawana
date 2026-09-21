@@ -7,16 +7,28 @@ import Button from "@/components/ui/Button";
 import Select from "@/components/ui/Select";
 import { Panel } from "@/components/admin/Shell";
 import { SelectField, TextAreaField, TextField } from "@/components/ui/Field";
-import { deleteProduct, listProducts, patchProduct, saveProduct } from "@/lib/actions/catalog";
+import {
+  deleteProduct,
+  listProducts,
+  patchProduct,
+  saveCategory,
+  saveProduct,
+} from "@/lib/actions/catalog";
 import { THERAPEUTIC_AREAS } from "@/lib/brand";
 import { cn, formatMoney, slugify } from "@/lib/utils";
-import type { Collection, Product } from "@/lib/types";
+import type { Category, Collection, Product } from "@/lib/types";
 
 interface Props {
   initialProducts: Product[];
   collections: Collection[];
+  categories: Category[];
+  /** False until migration 0004 has run. */
+  categoriesAvailable: boolean;
   configured: boolean;
 }
+
+/** Filter value for products that have no category yet. */
+const NO_CATEGORY = "__none";
 
 const BLANK = {
   sku: "",
@@ -26,6 +38,7 @@ const BLANK = {
   form: "",
   pack_size: "",
   description: "",
+  category_id: "",
   therapeutic_area: "",
   manufacturer: "",
   country_of_origin: "",
@@ -43,11 +56,18 @@ type Draft = typeof BLANK & { collection_ids: string[] };
 export default function ProductsManager({
   initialProducts,
   collections,
+  categories: initialCategories,
+  categoriesAvailable,
   configured,
 }: Props) {
   const [rows, setRows] = useState<Product[]>(initialProducts);
+  const [categories, setCategories] = useState<Category[]>(initialCategories);
   const [query, setQuery] = useState("");
   const [area, setArea] = useState("");
+  const [categoryFilter, setCategoryFilter] = useState("");
+  // Inline "new category" from inside the product editor.
+  const [newCategory, setNewCategory] = useState<string | null>(null);
+  const [addingCategory, setAddingCategory] = useState(false);
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState<Product | null>(null);
   const [draft, setDraft] = useState<Draft>({ ...BLANK, collection_ids: [] });
@@ -75,13 +95,41 @@ export default function ProductsManager({
         .filter(Boolean)
         .some((v) => v!.toLowerCase().includes(q));
     const matchesArea = !area || p.therapeutic_area === area;
-    return matchesQuery && matchesArea;
+    const matchesCategory =
+      !categoryFilter ||
+      (categoryFilter === NO_CATEGORY ? !p.category_id : p.category_id === categoryFilter);
+    return matchesQuery && matchesArea && matchesCategory;
   });
+
+  const categoryName = (id: string | null | undefined) =>
+    categories.find((c) => c.id === id)?.name ?? null;
 
   function startCreate() {
     setEditing(null);
-    setDraft({ ...BLANK, collection_ids: [] });
+    // Start in the category being browsed, if any.
+    const preset = categoryFilter && categoryFilter !== NO_CATEGORY ? categoryFilter : "";
+    setDraft({ ...BLANK, category_id: preset, collection_ids: [] });
+    setNewCategory(null);
     setOpen(true);
+  }
+
+  async function addCategory() {
+    const name = (newCategory ?? "").trim();
+    if (!name) return;
+    setAddingCategory(true);
+    try {
+      const result = await saveCategory({ name });
+      if (!result.ok) throw new Error(result.error);
+      const created = { ...result.data, product_count: 0, published_count: 0 };
+      setCategories((prev) => [...prev, created]);
+      setDraft((d) => ({ ...d, category_id: created.id }));
+      setNewCategory(null);
+      toast.success(`Category "${created.name}" created.`);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Could not create the category.");
+    } finally {
+      setAddingCategory(false);
+    }
   }
 
   function startEdit(p: Product) {
@@ -94,6 +142,7 @@ export default function ProductsManager({
       form: p.form ?? "",
       pack_size: p.pack_size ?? "",
       description: p.description ?? "",
+      category_id: p.category_id ?? "",
       therapeutic_area: p.therapeutic_area ?? "",
       manufacturer: p.manufacturer ?? "",
       country_of_origin: p.country_of_origin ?? "",
@@ -106,6 +155,7 @@ export default function ProductsManager({
       is_published: p.is_published,
       is_featured: p.is_featured,
     });
+    setNewCategory(null);
     setOpen(true);
   }
 
@@ -116,9 +166,16 @@ export default function ProductsManager({
       return;
     }
 
-    const { collection_ids, ...fields } = draft;
+    if (categoriesAvailable && categories.length > 0 && !draft.category_id) {
+      toast.error("Choose a category for this product.");
+      return;
+    }
+
+    const { collection_ids, category_id, ...fields } = draft;
     const payload = {
       ...fields,
+      // Before migration 0004 there's no column to send it to.
+      ...(categoriesAvailable ? { category_id: category_id || null } : {}),
       sku: draft.sku.trim() || `DW-${slugify(draft.name).slice(0, 20).toUpperCase()}`,
       price: draft.price === "" ? null : Number(draft.price),
       stock: Number(draft.stock) || 0,
@@ -194,12 +251,30 @@ export default function ProductsManager({
           />
         </div>
 
+        {categoriesAvailable && categories.length > 0 && (
+          <Select
+            tone="dark"
+            value={categoryFilter}
+            onValueChange={setCategoryFilter}
+            aria-label="Filter by category"
+            className="sm:w-52"
+          >
+            <option value="">All categories</option>
+            {categories.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.name}
+              </option>
+            ))}
+            <option value={NO_CATEGORY}>No category</option>
+          </Select>
+        )}
+
         <Select
           tone="dark"
           value={area}
           onValueChange={setArea}
           aria-label="Filter by therapeutic area"
-          className="sm:w-56"
+          className="sm:w-52"
         >
           <option value="">All areas</option>
           {THERAPEUTIC_AREAS.map((a) => (
@@ -229,7 +304,7 @@ export default function ProductsManager({
             <table className="w-full min-w-[52rem] border-collapse text-left text-sm">
               <thead>
                 <tr className="border-b border-[color:var(--color-night-line)]">
-                  {["Product", "Area", "Price", "Stock", "Status", ""].map((h) => (
+                  {["Product", "Category", "Price", "Stock", "Status", ""].map((h) => (
                     <th
                       key={h}
                       scope="col"
@@ -261,9 +336,17 @@ export default function ProductsManager({
                       </span>
                     </td>
                     <td className="py-3.5 pr-4 text-[0.82rem] text-mint-200/60">
-                      {THERAPEUTIC_AREAS.find((a) => a.id === p.therapeutic_area)?.name ??
-                        p.therapeutic_area ??
-                        "—"}
+                      {categoryName(p.category_id) ?? (
+                        <span className={cn(categoriesAvailable && categories.length > 0 && "text-signal-warn")}>
+                          {categoriesAvailable && categories.length > 0 ? "No category" : "—"}
+                        </span>
+                      )}
+                      {p.therapeutic_area && (
+                        <span className="mt-1 block truncate text-[0.74rem] text-mint-300/50">
+                          {THERAPEUTIC_AREAS.find((a) => a.id === p.therapeutic_area)?.name ??
+                            p.therapeutic_area}
+                        </span>
+                      )}
                       {p.collections && p.collections.length > 0 && (
                         <span className="mt-1 block truncate font-mono text-[0.66rem] text-mint-300/45">
                           {p.collections.map((c) => c.name).join(" · ")}
@@ -392,6 +475,84 @@ export default function ProductsManager({
                 onChange={(e) => setDraft({ ...draft, name: e.target.value })}
                 placeholder="e.g. Ferrovit Plus"
               />
+
+              {/* Category: decides where the product lives on the site */}
+              {categoriesAvailable ? (
+                <div className="flex flex-col gap-2">
+                  {categories.length > 0 && (
+                    <SelectField
+                      label="Category"
+                      required
+                      hint="Where it shows on the site. A category appears there once it has a published product."
+                      value={draft.category_id}
+                      onValueChange={(value) => setDraft({ ...draft, category_id: value })}
+                    >
+                      {categories.map((c) => (
+                        <option key={c.id} value={c.id}>
+                          {c.name}
+                        </option>
+                      ))}
+                    </SelectField>
+                  )}
+
+                  {newCategory === null ? (
+                    <button
+                      type="button"
+                      onClick={() => setNewCategory("")}
+                      className={cn(
+                        "inline-flex w-fit items-center gap-1.5 text-[0.8rem] text-mint-300/70 transition-colors hover:text-mint",
+                        categories.length === 0 &&
+                          "w-full justify-center rounded-tight border border-dashed border-[color:var(--color-night-line)] px-4 py-3",
+                      )}
+                    >
+                      <Plus className="size-3.5" aria-hidden="true" />
+                      {categories.length === 0
+                        ? "No categories yet — create the first one"
+                        : "New category"}
+                    </button>
+                  ) : (
+                    <div className="flex items-end gap-2">
+                      <TextField
+                        label="New category"
+                        autoFocus
+                        className="flex-1"
+                        value={newCategory}
+                        onChange={(e) => setNewCategory(e.target.value)}
+                        onKeyDown={(e) => {
+                          // Enter adds the category rather than submitting the product.
+                          if (e.key === "Enter") {
+                            e.preventDefault();
+                            void addCategory();
+                          }
+                        }}
+                        placeholder="e.g. Therapeutics"
+                      />
+                      <Button
+                        type="button"
+                        variant="mint"
+                        loading={addingCategory}
+                        disabled={!newCategory.trim()}
+                        onClick={addCategory}
+                      >
+                        Add
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        onClick={() => setNewCategory(null)}
+                        className="border-[color:var(--color-night-line)] text-mint-100 hover:bg-white/6"
+                      >
+                        Cancel
+                      </Button>
+                    </div>
+                  )}
+                </div>
+              ) : (
+                <p className="rounded-tight border border-dashed border-signal-warn/40 px-4 py-3 text-[0.8rem] leading-relaxed text-mint-200/70">
+                  Categories need a one-time database update: run{" "}
+                  <code className="font-mono text-mint">0004_product_categories.sql</code> in Supabase.
+                </p>
+              )}
 
               <div className="grid gap-4 sm:grid-cols-2">
                 <TextField

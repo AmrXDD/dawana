@@ -16,6 +16,20 @@ export interface Collection {
   product_count?: number;
 }
 
+/** What kind of product it is — Therapeutics, Nutraceuticals, … One per product. */
+export interface Category {
+  id: string;
+  slug: string;
+  name: string;
+  description: string | null;
+  position: number;
+  created_at: string;
+  updated_at: string;
+  /** Admin only: products in this category, and how many of them are live. */
+  product_count?: number;
+  published_count?: number;
+}
+
 export interface Product {
   id: string;
   /** Page address: /products/<slug>. Set once when the product is created. */
@@ -28,6 +42,8 @@ export interface Product {
   pack_size: string | null;
   description: string | null;
   therapeutic_area: string | null;
+  /** Null until migration 0004 has run, or when the category was deleted. */
+  category_id?: string | null;
   manufacturer: string | null;
   country_of_origin: string | null;
   registration_no: string | null;
@@ -41,6 +57,8 @@ export interface Product {
   updated_at: string;
   /** Every collection the product sits in (attached by the data layer). */
   collections?: Pick<Collection, "id" | "name" | "slug">[];
+  /** The product's category (attached by the data layer). */
+  category?: Pick<Category, "id" | "name" | "slug"> | null;
 }
 
 export interface LineItem {
@@ -175,4 +193,19 @@ export interface AdminAccount {
   last_login_at: string | null;
   created_at: string;
   locked_until: string | null;
+}
+
+/** One row of email_log — every email the site sent or tried to send. */
+export interface EmailLogEntry {
+  id: string;
+  kind: string;
+  to_email: string;
+  subject: string;
+  status: "sent" | "failed" | "skipped";
+  error: string | null;
+  related_type: string | null;
+  related_id: string | null;
+  body: string | null;
+  created_at: string;
+  author: { username: string; full_name: string | null } | null;
 }

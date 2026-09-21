@@ -1,7 +1,7 @@
 import type { MetadataRoute } from "next";
 import { BRAND, THERAPEUTIC_AREAS } from "@/lib/brand";
 import { getCatalogPresence, getPublishedProductSlugs } from "@/lib/catalog";
-import { hasCatalog } from "@/lib/catalog-presence";
+import { categoryHref, hasCatalog } from "@/lib/catalog-presence";
 
 // Refreshed with the rest of the site when the catalogue changes.
 export const revalidate = 300;
@@ -38,6 +38,12 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
           priority: 0.5,
         }))
       : []),
+    ...presence.categories.map((c) => ({
+      url: `${BRAND.url}${categoryHref(c.slug)}`,
+      lastModified: now,
+      changeFrequency: "monthly" as const,
+      priority: 0.6,
+    })),
     ...products.map((p) => ({
       url: `${BRAND.url}/products/${p.slug}`,
       lastModified: new Date(p.updated_at),

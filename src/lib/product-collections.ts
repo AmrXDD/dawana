@@ -1,6 +1,22 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import type { Collection, Product } from "@/lib/types";
+import type { Category, Collection, Product } from "@/lib/types";
+
+/**
+ * Attaches `category` to each product from its category_id. Under the public
+ * key RLS only returns categories with a published product, which every
+ * product being shown there satisfies. Before migration 0004 there's no
+ * category_id, and every product simply reads as uncategorised.
+ */
+export async function attachCategories(db: SupabaseClient, products: Product[]) {
+  const ids = [...new Set(products.map((p) => p.category_id).filter((id): id is string => Boolean(id)))];
+  if (ids.length === 0) return products.map((p) => ({ ...p, category: null }));
+
+  const { data } = await db.from("categories").select("id, name, slug").in("id", ids);
+  const byId = new Map(((data ?? []) as Pick<Category, "id" | "name" | "slug">[]).map((c) => [c.id, c]));
+
+  return products.map((p) => ({ ...p, category: (p.category_id && byId.get(p.category_id)) || null }));
+}
 
 /**
  * Attaches `collections` to each product from the product_collections join

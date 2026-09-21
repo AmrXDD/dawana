@@ -8,6 +8,7 @@ import Reveal from "@/components/motion/Reveal";
 import PulseLine from "@/components/motion/PulseLine";
 import { getProduct } from "@/lib/catalog";
 import { BRAND, CONTACT, THERAPEUTIC_AREAS } from "@/lib/brand";
+import { categoryHref } from "@/lib/catalog-presence";
 
 /* Rendered on first visit and cached; the admin's save refreshes it. */
 export const revalidate = 300;
@@ -36,6 +37,15 @@ export default async function ProductPage({ params }: Props) {
 
   const { product: p, related } = found;
   const area = THERAPEUTIC_AREAS.find((a) => a.id === p.therapeutic_area);
+  const category = p.category ?? null;
+  // Where "back" goes: the product's category first, then its area.
+  const home = category
+    ? { href: categoryHref(category.slug), name: category.name }
+    : area
+      ? { href: `/products?area=${area.id}`, name: area.name }
+      : null;
+  // Related products are drawn from the area when there is one, else the category.
+  const relatedHome = area ? { href: `/products?area=${area.id}`, name: area.name } : home;
   const enquireHref = `/contact?product=${encodeURIComponent(p.slug)}&name=${encodeURIComponent(p.name)}`;
 
   const specs = [
@@ -55,19 +65,27 @@ export default async function ProductPage({ params }: Props) {
           {/* Way back, then where this product sits */}
           <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
             <Link
-              href={area ? `/products?area=${area.id}` : "/products"}
+              href={home?.href ?? "/products"}
               className="group inline-flex items-center gap-2.5 rounded-capsule border border-[color:var(--color-hairline)] bg-paper-pure/60 py-2 pl-3 pr-4 text-[0.8rem] text-ink-soft backdrop-blur-[2px] transition-colors duration-300 hover:border-mint-400 hover:bg-mint-50 hover:text-deep"
             >
               <ArrowLeft
                 className="size-3.5 transition-transform duration-300 group-hover:-translate-x-0.5"
                 aria-hidden="true"
               />
-              {area ? `Back to ${area.name}` : "Back to the portfolio"}
+              {home ? `Back to ${home.name}` : "Back to the portfolio"}
             </Link>
             <nav aria-label="Breadcrumb" className="font-mono text-[0.7rem] uppercase tracking-[0.14em] text-ink-faint">
               <Link href="/products" className="transition-colors hover:text-deep">
                 Portfolio
               </Link>
+              {category && (
+                <>
+                  <span className="mx-2 text-mint-500">/</span>
+                  <Link href={categoryHref(category.slug)} className="transition-colors hover:text-deep">
+                    {category.name}
+                  </Link>
+                </>
+              )}
               {area && (
                 <>
                   <span className="mx-2 text-mint-500">/</span>
@@ -126,7 +144,7 @@ export default async function ProductPage({ params }: Props) {
             <div className="flex flex-col">
               <p className="u-eyebrow flex items-center gap-3 text-mint-600">
                 <span className="a-blip inline-block size-1.5 rounded-full bg-mint" />
-                {area?.name ?? "Portfolio"}
+                {[category?.name, area?.name].filter(Boolean).join(" · ") || "Portfolio"}
               </p>
 
               <SplitText
@@ -250,10 +268,10 @@ export default async function ProductPage({ params }: Props) {
           <div className="u-shell">
             <div className="flex flex-wrap items-end justify-between gap-4 border-t border-[color:var(--color-hairline)] pt-14">
               <h2 className="font-display text-head font-semibold text-deep">
-                More in {area?.name ?? "the portfolio"}
+                More in {relatedHome?.name ?? "the portfolio"}
               </h2>
               <Link
-                href={area ? `/products?area=${area.id}` : "/products"}
+                href={relatedHome?.href ?? "/products"}
                 className="inline-flex items-center gap-1.5 text-[0.88rem] font-medium text-deep transition-colors hover:text-mint-600"
               >
                 See all

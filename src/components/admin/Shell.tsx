@@ -7,9 +7,12 @@ import {
   Activity,
   FileSignature,
   FileText,
+  Inbox,
   LayoutGrid,
+  MailCheck,
   Layers,
   Package,
+  Tags,
   ExternalLink,
   Menu,
   X,
@@ -28,12 +31,15 @@ const NAV: {
   needs?: Permission;
 }[] = [
   { href: "/admin", label: "Overview", Icon: LayoutGrid, exact: true },
+  { href: "/admin/enquiries", label: "Enquiries", Icon: Inbox },
   { href: "/admin/products", label: "Products", Icon: Package, needs: "catalog" },
+  { href: "/admin/categories", label: "Categories", Icon: Tags, needs: "catalog" },
   { href: "/admin/collections", label: "Collections", Icon: Layers, needs: "catalog" },
   { href: "/admin/receipts", label: "Receipts", Icon: FileText, needs: "documents" },
   { href: "/admin/contracts", label: "Contracts", Icon: FileSignature, needs: "documents" },
   { href: "/admin/proposals", label: "Proposals", Icon: FileText, needs: "documents" },
   { href: "/admin/team", label: "Team access", Icon: UsersRound, needs: "team" },
+  { href: "/admin/emails", label: "Emails", Icon: MailCheck, needs: "health" },
   { href: "/admin/health", label: "Site health", Icon: Activity, needs: "health" },
 ];
 

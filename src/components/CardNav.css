@@ -75,6 +75,17 @@
   left: 50%;
   top: 50%;
   transform: translate(-50%, -50%);
+  border-radius: 6px;
+  transition: opacity 0.3s ease;
+}
+
+.logo-container:hover {
+  opacity: 0.75;
+}
+
+.logo-container:focus-visible {
+  outline: 2px solid #5cbca7;
+  outline-offset: 4px;
 }
 
 .logo {

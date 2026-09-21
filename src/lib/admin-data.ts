@@ -1,6 +1,6 @@
 import { createAdminClient, isAdminDataConfigured } from "@/lib/supabase/server";
-import { attachCollections } from "@/lib/product-collections";
-import type { Collection, ContactMessage, Product } from "@/lib/types";
+import { attachCategories, attachCollections } from "@/lib/product-collections";
+import type { Category, Collection, ContactMessage, EmailLogEntry, Product } from "@/lib/types";
 
 /**
  * Read helpers for the admin screens.
@@ -51,7 +51,10 @@ export async function getProducts(opts?: {
     if (error) return empty<Product>(true, error.message);
 
     return {
-      rows: await attachCollections(supabase, (data ?? []) as Product[]),
+      rows: await attachCategories(
+        supabase,
+        await attachCollections(supabase, (data ?? []) as Product[]),
+      ),
       count: count ?? 0,
       configured: true,
       error: null,
@@ -86,6 +89,52 @@ export async function getCollections(): Promise<Listing<Collection>> {
     };
   } catch (e) {
     return empty<Collection>(true, e instanceof Error ? e.message : "Unknown error");
+  }
+}
+
+/**
+ * Categories with how many products each holds and how many are live.
+ * `available` is false until migration 0004 has run.
+ */
+export async function getCategories(): Promise<Listing<Category> & { available: boolean }> {
+  if (!isAdminDataConfigured()) return { ...empty<Category>(false), available: false };
+
+  try {
+    const supabase = createAdminClient();
+    const { data, error, count } = await supabase
+      .from("categories")
+      .select("*", { count: "exact" })
+      .order("position", { ascending: true });
+
+    if (error) return { ...empty<Category>(true), available: false };
+
+    const { data: products } = await supabase
+      .from("products")
+      .select("category_id, is_published")
+      .not("category_id", "is", null);
+    const total = new Map<string, number>();
+    const live = new Map<string, number>();
+    for (const p of products ?? []) {
+      total.set(p.category_id, (total.get(p.category_id) ?? 0) + 1);
+      if (p.is_published) live.set(p.category_id, (live.get(p.category_id) ?? 0) + 1);
+    }
+
+    return {
+      rows: ((data ?? []) as Category[]).map((c) => ({
+        ...c,
+        product_count: total.get(c.id) ?? 0,
+        published_count: live.get(c.id) ?? 0,
+      })),
+      count: count ?? 0,
+      configured: true,
+      error: null,
+      available: true,
+    };
+  } catch (e) {
+    return {
+      ...empty<Category>(true, e instanceof Error ? e.message : "Unknown error"),
+      available: false,
+    };
   }
 }
 
@@ -157,5 +206,39 @@ export async function getDocSummary(
     };
   } catch {
     return { ...base, configured: true };
+  }
+}
+
+/**
+ * Recent rows from email_log. `available` is false until migration 0003 has
+ * run, so screens can say so instead of showing an empty history.
+ */
+export async function getEmailActivity(opts?: {
+  relatedType?: string;
+  relatedIds?: string[];
+  limit?: number;
+}): Promise<{ rows: EmailLogEntry[]; available: boolean }> {
+  if (!isAdminDataConfigured()) return { rows: [], available: false };
+
+  try {
+    let query = createAdminClient()
+      .from("email_log")
+      .select(
+        "id, kind, to_email, subject, status, error, related_type, related_id, body, created_at, author:admin_accounts(username, full_name)",
+      )
+      .order("created_at", { ascending: false })
+      .limit(opts?.limit ?? 50);
+
+    if (opts?.relatedType) query = query.eq("related_type", opts.relatedType);
+    if (opts?.relatedIds) {
+      if (opts.relatedIds.length === 0) return { rows: [], available: true };
+      query = query.in("related_id", opts.relatedIds);
+    }
+
+    const { data, error } = await query;
+    if (error) return { rows: [], available: false };
+    return { rows: (data ?? []) as unknown as EmailLogEntry[], available: true };
+  } catch {
+    return { rows: [], available: false };
   }
 }

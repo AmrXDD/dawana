@@ -196,9 +196,16 @@ const CardNav = ({
             <div className="hamburger-line" />
           </div>
 
-          <div className="logo-container">
-            <img src={logo} alt={logoAlt} className="logo" />
-          </div>
+          <a
+            href="/"
+            className="logo-container"
+            aria-label={`${logoAlt} — home`}
+            onClick={e => {
+              if (!e.defaultPrevented) setOpen(false);
+            }}
+          >
+            <img src={logo} alt="" className="logo" />
+          </a>
 
           <a
             href={ctaHref}

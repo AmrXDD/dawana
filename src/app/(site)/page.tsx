@@ -19,10 +19,11 @@ export default function HomePage() {
       <MissionVision />
       <Values />
       <Channels />
-      <PartnersMarquee />
       <SkylineReveal />
       {/* Follows the dark skyline plate — start the ramp at night. */}
       <CTABand enter="dark" />
+      {/* Last before the footer, on the same night ground as both. */}
+      <PartnersMarquee />
     </>
   );
 }
