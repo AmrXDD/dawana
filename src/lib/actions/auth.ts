@@ -2,9 +2,11 @@
 
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
+import { after } from "next/server";
 import { createAdminClient } from "@/lib/supabase/server";
 import { isAdminAuthConfigured, type ActionResult } from "@/lib/auth/admin";
 import { verifyPassword } from "@/lib/auth/password";
+import { alertOwner } from "@/lib/email/notify";
 import { SESSION_COOKIE, SESSION_MAX_AGE, sessionSecret, signSession } from "@/lib/auth/session";
 
 /** Wrong passwords allowed before an account pauses, and for how long. */
@@ -29,7 +31,7 @@ export async function signIn(input: {
   const db = createAdminClient();
   const { data: account, error } = await db
     .from("admin_accounts")
-    .select("id, password_hash, is_active, session_version, failed_attempts, locked_until")
+    .select("id, username, full_name, password_hash, is_active, session_version, failed_attempts, locked_until")
     .eq("username_key", username.toLowerCase())
     .maybeSingle();
 
@@ -59,6 +61,17 @@ export async function signIn(input: {
             : { failed_attempts: attempts },
         )
         .eq("id", account.id);
+
+      if (attempts >= MAX_ATTEMPTS) {
+        after(() =>
+          alertOwner({
+            kind: "lockout",
+            subject: account.full_name ? `${account.full_name} (${account.username})` : account.username,
+            note: `${MAX_ATTEMPTS} wrong passwords in a row. Sign-in for this account is paused for ${LOCK_MINUTES} minutes.`,
+            relatedId: account.id,
+          }),
+        );
+      }
     }
     return { ok: false, error: GENERIC };
   }

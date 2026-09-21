@@ -4,11 +4,12 @@ import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import { ArrowDown, ArrowUp, Plus, RotateCcw, Trash2 } from "lucide-react";
 import DocWorkbench from "@/components/admin/DocWorkbench";
+import EmailDocumentDialog from "@/components/admin/EmailDocumentDialog";
+import { useSavedDocument } from "@/components/admin/useSavedDocument";
 import ProposalDoc from "@/components/doc/ProposalDoc";
 import { Panel } from "@/components/admin/Shell";
 import Button from "@/components/ui/Button";
 import { SelectField, TextAreaField, TextField } from "@/components/ui/Field";
-import { saveDocument } from "@/lib/actions/documents";
 import {
   DEFAULT_SECTIONS,
   deliverableTotals,
@@ -38,9 +39,12 @@ export default function ProposalGenerator({ configured }: { configured: boolean 
   ]);
   const [currency, setCurrency] = useState("KWD");
   const [taxRate, setTaxRate] = useState(0);
-  const [saving, setSaving] = useState(false);
+  const doc = useSavedDocument("proposals", "Proposal");
+  const [emailing, setEmailing] = useState(false);
 
-  const ref = useMemo(() => docRef("PRP", seq), [seq]);
+  const draftRef = useMemo(() => docRef("PRP", seq), [seq]);
+  // The real reference once the database has issued one.
+  const ref = doc.savedRef ?? draftRef;
   const sums = deliverableTotals(deliverables, taxRate);
 
   const proposal: Proposal = {
@@ -69,34 +73,30 @@ export default function ProposalGenerator({ configured }: { configured: boolean 
     setSections(next);
   }
 
-  async function save() {
-    if (!configured) return;
+  const payload = () => ({
+    title,
+    client,
+    prepared_by: preparedBy,
+    valid_until: validUntil,
+    summary,
+    sections,
+    deliverables,
+    currency,
+    tax_rate: taxRate,
+  });
+
+  /** Checks before anything is saved or sent. */
+  function ready() {
+    if (!configured) return false;
     if (!client.name.trim()) {
       toast.error("Add the client name.");
-      return;
+      return false;
     }
+    return true;
+  }
 
-    setSaving(true);
-    try {
-      const result = await saveDocument("proposals", {
-        title,
-        client,
-        prepared_by: preparedBy,
-        valid_until: validUntil,
-        summary,
-        sections,
-        deliverables,
-        currency,
-        tax_rate: taxRate,
-      });
-      if (!result.ok) throw new Error(result.error);
-
-      toast.success(`Proposal ${result.data.ref} saved.`);
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Could not save proposal.");
-    } finally {
-      setSaving(false);
-    }
+  async function save() {
+    if (ready()) await doc.save(payload());
   }
 
   const editor = (
@@ -369,14 +369,25 @@ export default function ProposalGenerator({ configured }: { configured: boolean 
   );
 
   return (
-    <DocWorkbench
-      reference={ref}
-      editor={editor}
-      preview={<ProposalDoc proposal={proposal} />}
-      onSave={save}
-      saving={saving}
-      configured={configured}
-      sheets={3}
-    />
+    <>
+      <DocWorkbench
+        reference={ref}
+        editor={editor}
+        preview={<ProposalDoc proposal={proposal} />}
+        onSave={save}
+        onEmail={() => ready() && setEmailing(true)}
+        saving={doc.saving}
+        configured={configured}
+        sheets={3}
+      />
+      {emailing && (
+        <EmailDocumentDialog
+          label="Proposal"
+          defaultTo={client.email ?? ""}
+          onClose={() => setEmailing(false)}
+          onSend={(delivery) => doc.email(payload(), delivery)}
+        />
+      )}
+    </>
   );
 }

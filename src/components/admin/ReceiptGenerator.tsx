@@ -4,11 +4,12 @@ import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import { Plus, Trash2 } from "lucide-react";
 import DocWorkbench from "@/components/admin/DocWorkbench";
+import EmailDocumentDialog from "@/components/admin/EmailDocumentDialog";
+import { useSavedDocument } from "@/components/admin/useSavedDocument";
 import ReceiptDoc from "@/components/doc/ReceiptDoc";
 import { Panel } from "@/components/admin/Shell";
 import Button from "@/components/ui/Button";
 import { SelectField, TextAreaField, TextField } from "@/components/ui/Field";
-import { saveDocument } from "@/lib/actions/documents";
 import { emptyLine, lineTotal, totals } from "@/lib/docs";
 import { BRAND, CONTACT, SIGNATORY } from "@/lib/brand";
 import { docRef, formatMoney } from "@/lib/utils";
@@ -33,9 +34,12 @@ export default function ReceiptGenerator({ configured }: { configured: boolean }
   const [taxRate, setTaxRate] = useState(0);
   const [notes, setNotes] = useState("");
   const [authorizedBy, setAuthorizedBy] = useState<string>(SIGNATORY.name);
-  const [saving, setSaving] = useState(false);
+  const doc = useSavedDocument("receipts", "Receipt");
+  const [emailing, setEmailing] = useState(false);
 
-  const ref = useMemo(() => docRef("RCP", seq), [seq]);
+  const draftRef = useMemo(() => docRef("RCP", seq), [seq]);
+  // The real reference once the database has issued one.
+  const ref = doc.savedRef ?? draftRef;
   const sums = totals(items, taxRate);
 
   const receipt: Receipt = {
@@ -60,34 +64,30 @@ export default function ReceiptGenerator({ configured }: { configured: boolean }
     setItems((prev) => prev.map((i) => (i.id === id ? { ...i, ...patch } : i)));
   }
 
-  async function save() {
-    if (!configured) return;
+  const payload = () => ({
+    payment_date: paymentDate,
+    from_party: DAWANA_PARTY,
+    bill_to: billTo,
+    items,
+    payment_method: method,
+    currency,
+    tax_rate: taxRate,
+    notes: notes || null,
+    authorized_by: authorizedBy,
+  });
+
+  /** Checks before anything is saved or sent. */
+  function ready() {
+    if (!configured) return false;
     if (!billTo.name.trim()) {
       toast.error("Add who this receipt is billed to.");
-      return;
+      return false;
     }
+    return true;
+  }
 
-    setSaving(true);
-    try {
-      const result = await saveDocument("receipts", {
-        payment_date: paymentDate,
-        from_party: DAWANA_PARTY,
-        bill_to: billTo,
-        items,
-        payment_method: method,
-        currency,
-        tax_rate: taxRate,
-        notes: notes || null,
-        authorized_by: authorizedBy,
-      });
-      if (!result.ok) throw new Error(result.error);
-
-      toast.success(`Receipt ${result.data.ref} saved.`);
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Could not save receipt.");
-    } finally {
-      setSaving(false);
-    }
+  async function save() {
+    if (ready()) await doc.save(payload());
   }
 
   const editor = (
@@ -282,14 +282,25 @@ export default function ReceiptGenerator({ configured }: { configured: boolean }
   );
 
   return (
-    <DocWorkbench
-      reference={ref}
-      editor={editor}
-      preview={<ReceiptDoc receipt={receipt} />}
-      onSave={save}
-      saving={saving}
-      configured={configured}
-      sheets={1}
-    />
+    <>
+      <DocWorkbench
+        reference={ref}
+        editor={editor}
+        preview={<ReceiptDoc receipt={receipt} />}
+        onSave={save}
+        onEmail={() => ready() && setEmailing(true)}
+        saving={doc.saving}
+        configured={configured}
+        sheets={1}
+      />
+      {emailing && (
+        <EmailDocumentDialog
+          label="Receipt"
+          defaultTo={billTo.email ?? ""}
+          onClose={() => setEmailing(false)}
+          onSend={(delivery) => doc.email(payload(), delivery)}
+        />
+      )}
+    </>
   );
 }

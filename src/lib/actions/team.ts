@@ -1,10 +1,12 @@
 "use server";
 
 import { cookies } from "next/headers";
+import { after } from "next/server";
 import { createAdminClient } from "@/lib/supabase/server";
 import { ActionError, assertAdmin, run, type AdminIdentity } from "@/lib/auth/admin";
 import { hashPassword } from "@/lib/auth/password";
-import { can, isRole, PASSWORD_MIN, USERNAME_PATTERN, type Role } from "@/lib/auth/roles";
+import { can, isRole, PASSWORD_MIN, ROLES, USERNAME_PATTERN, type Role } from "@/lib/auth/roles";
+import { alertOwner } from "@/lib/email/notify";
 import { SESSION_COOKIE, SESSION_MAX_AGE, sessionSecret, signSession } from "@/lib/auth/session";
 import type { AdminAccount } from "@/lib/types";
 
@@ -38,12 +40,29 @@ function assertPassword(password: string) {
 async function loadTarget(id: string) {
   const { data, error } = await createAdminClient()
     .from("admin_accounts")
-    .select("id, role, is_active, session_version")
+    .select("id, username, full_name, role, is_active, session_version")
     .eq("id", id)
     .maybeSingle();
   if (error) throw new ActionError(error.message);
   if (!data) throw new ActionError("That person no longer exists.");
-  return data as { id: string; role: Role; is_active: boolean; session_version: number };
+  return data as {
+    id: string;
+    username: string;
+    full_name: string | null;
+    role: Role;
+    is_active: boolean;
+    session_version: number;
+  };
+}
+
+const label = (p: { username: string; full_name?: string | null; fullName?: string | null }) => {
+  const name = p.full_name ?? p.fullName;
+  return name ? `${name} (${p.username})` : p.username;
+};
+
+/** Tells the owner about a team change once the response has gone out. */
+function alertAfter(input: Parameters<typeof alertOwner>[0]) {
+  after(() => alertOwner(input));
 }
 
 function assertMayTouch(actor: AdminIdentity, targetRole: Role, nextRole?: Role) {
@@ -103,6 +122,14 @@ export async function createTeamMember(input: {
 
     if (error?.code === "23505") throw new ActionError(`The username “${username}” is taken.`);
     if (error) throw new ActionError(error.message);
+
+    alertAfter({
+      kind: "member_added",
+      subject: label({ username, full_name: input.fullName.trim() || null }),
+      actor: label(actor),
+      rows: [["Role", ROLES[input.role].label]],
+      createdBy: actor.id,
+    });
   });
 }
 
@@ -142,6 +169,27 @@ export async function updateTeamMember(
 
     const { error } = await createAdminClient().from("admin_accounts").update(patch).eq("id", id);
     if (error) throw new ActionError(error.message);
+
+    const who = label(target);
+    if (patch.role) {
+      alertAfter({
+        kind: "role_changed",
+        subject: who,
+        actor: label(actor),
+        rows: [["Was", ROLES[target.role].label], ["Now", ROLES[patch.role as Role].label]],
+        relatedId: id,
+        createdBy: actor.id,
+      });
+    }
+    if (patch.is_active !== undefined) {
+      alertAfter({
+        kind: patch.is_active ? "access_on" : "access_off",
+        subject: who,
+        actor: label(actor),
+        relatedId: id,
+        createdBy: actor.id,
+      });
+    }
   });
 }
 
@@ -164,6 +212,15 @@ export async function resetTeamPassword(id: string, password: string) {
       })
       .eq("id", id);
     if (error) throw new ActionError(error.message);
+
+    alertAfter({
+      kind: "password_reset",
+      subject: label(target),
+      actor: self ? "Themselves" : label(actor),
+      note: "Every existing session for this account was signed out.",
+      relatedId: id,
+      createdBy: actor.id,
+    });
 
     // Keep the person who changed their own password signed in here.
     const secret = sessionSecret();
@@ -193,5 +250,13 @@ export async function deleteTeamMember(id: string) {
 
     const { error } = await createAdminClient().from("admin_accounts").delete().eq("id", id);
     if (error) throw new ActionError(error.message);
+
+    alertAfter({
+      kind: "member_removed",
+      subject: label(target),
+      actor: label(actor),
+      rows: [["Role", ROLES[target.role].label]],
+      createdBy: actor.id,
+    });
   });
 }

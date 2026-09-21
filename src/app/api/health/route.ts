@@ -3,6 +3,8 @@ import { createAdminClient, createPublicClient, isAdminDataConfigured, isSupabas
 import { getCurrentAdmin } from "@/lib/auth/admin";
 import { can } from "@/lib/auth/roles";
 import { sessionSecret } from "@/lib/auth/session";
+import { isEmailConfigured } from "@/lib/email/config";
+import { probeResend } from "@/lib/email/send";
 import type { HealthCheck, HealthReport } from "@/lib/types";
 
 export const runtime = "nodejs";
@@ -119,6 +121,40 @@ export async function GET() {
       detail:
         probe.error ??
         `${probe.value} active account${probe.value === 1 ? "" : "s"} can sign in.`,
+    });
+  }
+
+  // --- Transactional email ---
+  if (!isEmailConfigured()) {
+    checks.push({
+      id: "email",
+      label: "Transactional email",
+      status: "unconfigured",
+      latency_ms: null,
+      detail:
+        "RESEND_API_KEY / RESEND_FROM_EMAIL are not set. Enquiries are saved, but no acknowledgements, replies, documents or alerts go out.",
+    });
+  } else {
+    const probe = await timed(probeResend);
+    let failures = 0;
+    if (isAdminDataConfigured()) {
+      const { count } = await createAdminClient()
+        .from("email_log")
+        .select("id", { count: "exact", head: true })
+        .eq("status", "failed")
+        .gte("created_at", new Date(Date.now() - 86_400_000).toISOString());
+      failures = count ?? 0;
+    }
+    const result = probe.value ?? { ok: false, detail: probe.error ?? "Couldn't reach Resend." };
+
+    checks.push({
+      id: "email",
+      label: "Transactional email",
+      status: !result.ok ? "down" : failures > 0 ? "degraded" : "ok",
+      latency_ms: probe.ms,
+      detail:
+        result.detail +
+        (failures ? ` ${failures} email${failures === 1 ? "" : "s"} failed in the last 24 hours — see Emails.` : ""),
     });
   }
 

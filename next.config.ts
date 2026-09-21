@@ -10,6 +10,8 @@ const nextConfig: NextConfig = {
   },
   experimental: {
     optimizePackageImports: ["lucide-react", "recharts", "motion"],
+    // Room for a PDF attached to a document email (capped at 8 MB in the action).
+    serverActions: { bodySizeLimit: "10mb" },
   },
 };
 

@@ -4,11 +4,12 @@ import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import { ArrowDown, ArrowUp, Plus, RotateCcw, Trash2 } from "lucide-react";
 import DocWorkbench from "@/components/admin/DocWorkbench";
+import EmailDocumentDialog from "@/components/admin/EmailDocumentDialog";
+import { useSavedDocument } from "@/components/admin/useSavedDocument";
 import ContractDoc from "@/components/doc/ContractDoc";
 import { Panel } from "@/components/admin/Shell";
 import Button from "@/components/ui/Button";
 import { SelectField, TextAreaField, TextField } from "@/components/ui/Field";
-import { saveDocument } from "@/lib/actions/documents";
 import { DEFAULT_CLAUSES, emptyClause } from "@/lib/docs";
 import { SIGNATORY } from "@/lib/brand";
 import { docRef } from "@/lib/utils";
@@ -31,9 +32,12 @@ export default function ContractGenerator({ configured }: { configured: boolean 
   const [clauses, setClauses] = useState<ContractClause[]>(DEFAULT_CLAUSES);
   const [signatory, setSignatory] = useState<string>(SIGNATORY.name);
   const [signatoryTitle, setSignatoryTitle] = useState<string>(SIGNATORY.title);
-  const [saving, setSaving] = useState(false);
+  const doc = useSavedDocument("contracts", "Contract");
+  const [emailing, setEmailing] = useState(false);
 
-  const ref = useMemo(() => docRef("CTR", seq), [seq]);
+  const draftRef = useMemo(() => docRef("CTR", seq), [seq]);
+  // The real reference once the database has issued one.
+  const ref = doc.savedRef ?? draftRef;
 
   const contract: Contract = {
     id: "preview",
@@ -69,35 +73,31 @@ export default function ContractGenerator({ configured }: { configured: boolean 
     setClauses(next);
   }
 
-  async function save() {
-    if (!configured) return;
+  const payload = () => ({
+    title,
+    counterparty,
+    effective_date: effective,
+    end_date: endDate || null,
+    jurisdiction,
+    value: value === "" ? null : Number(value),
+    currency,
+    clauses,
+    signatory_name: signatory,
+    signatory_title: signatoryTitle,
+  });
+
+  /** Checks before anything is saved or sent. */
+  function ready() {
+    if (!configured) return false;
     if (!counterparty.name.trim()) {
       toast.error("Add the counterparty name.");
-      return;
+      return false;
     }
+    return true;
+  }
 
-    setSaving(true);
-    try {
-      const result = await saveDocument("contracts", {
-        title,
-        counterparty,
-        effective_date: effective,
-        end_date: endDate || null,
-        jurisdiction,
-        value: value === "" ? null : Number(value),
-        currency,
-        clauses,
-        signatory_name: signatory,
-        signatory_title: signatoryTitle,
-      });
-      if (!result.ok) throw new Error(result.error);
-
-      toast.success(`Contract ${result.data.ref} saved.`);
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Could not save contract.");
-    } finally {
-      setSaving(false);
-    }
+  async function save() {
+    if (ready()) await doc.save(payload());
   }
 
   const editor = (
@@ -282,14 +282,25 @@ export default function ContractGenerator({ configured }: { configured: boolean 
   );
 
   return (
-    <DocWorkbench
-      reference={ref}
-      editor={editor}
-      preview={<ContractDoc contract={contract} />}
-      onSave={save}
-      saving={saving}
-      configured={configured}
-      sheets={sheets}
-    />
+    <>
+      <DocWorkbench
+        reference={ref}
+        editor={editor}
+        preview={<ContractDoc contract={contract} />}
+        onSave={save}
+        onEmail={() => ready() && setEmailing(true)}
+        saving={doc.saving}
+        configured={configured}
+        sheets={sheets}
+      />
+      {emailing && (
+        <EmailDocumentDialog
+          label="Contract"
+          defaultTo={counterparty.email ?? ""}
+          onClose={() => setEmailing(false)}
+          onSend={(delivery) => doc.email(payload(), delivery)}
+        />
+      )}
+    </>
   );
 }

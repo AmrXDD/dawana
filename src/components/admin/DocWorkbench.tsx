@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
-import { Printer, Save, PanelRightClose, PanelRightOpen } from "lucide-react";
+import { Mail, Printer, Save, PanelRightClose, PanelRightOpen } from "lucide-react";
 import Button from "@/components/ui/Button";
 import { cn } from "@/lib/utils";
 
@@ -17,6 +17,7 @@ export default function DocWorkbench({
   preview,
   reference,
   onSave,
+  onEmail,
   saving,
   configured,
   sheets = 1,
@@ -25,6 +26,8 @@ export default function DocWorkbench({
   preview: ReactNode;
   reference: string;
   onSave?: () => void;
+  /** Opens the send-by-email dialog. */
+  onEmail?: () => void;
   saving?: boolean;
   configured: boolean;
   /** Number of A4 sheets, so the preview frame reserves the right height. */
@@ -67,6 +70,20 @@ export default function DocWorkbench({
             <Printer className="size-3.5" aria-hidden="true" />
             Print / PDF
           </Button>
+
+          {onEmail && (
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={onEmail}
+              disabled={!configured}
+              title={configured ? undefined : "Connect the database to send documents"}
+              className="border-[color:var(--color-night-line)] text-mint-100 hover:bg-white/6"
+            >
+              <Mail className="size-3.5" aria-hidden="true" />
+              Email
+            </Button>
+          )}
 
           {onSave && (
             <Button

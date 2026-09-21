@@ -189,7 +189,19 @@ export default async function AdminOverview() {
           )}
         </Panel>
 
-        <Panel title="Enquiries" description="Latest messages from the website form.">
+        <Panel
+          title="Enquiries"
+          description="Latest messages from the website form."
+          actions={
+            <Link
+              href="/admin/enquiries"
+              className="inline-flex items-center gap-1 text-[0.8rem] text-mint transition-opacity hover:opacity-75"
+            >
+              Open inbox
+              <ArrowUpRight className="size-3.5" aria-hidden="true" />
+            </Link>
+          }
+        >
           {messages.rows.length === 0 ? (
             <div className="py-8 text-center">
               <Mail
@@ -206,7 +218,10 @@ export default async function AdminOverview() {
               {messages.rows.map((m) => (
                 <li key={m.id} className="py-3.5">
                   <div className="flex items-baseline justify-between gap-3">
-                    <p className="truncate text-[0.9rem] text-mint-50">{m.name}</p>
+                    <p className="flex min-w-0 items-center gap-2 text-[0.9rem] text-mint-50">
+                      {!m.handled && <span aria-label="Open" className="size-1.5 shrink-0 rounded-full bg-mint" />}
+                      <span className="truncate">{m.name}</span>
+                    </p>
                     <span className="shrink-0 font-mono text-[0.68rem] text-mint-300/40">
                       {formatDate(m.created_at, "short")}
                     </span>
