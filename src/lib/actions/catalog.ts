@@ -7,6 +7,7 @@ import { createAdminClient } from "@/lib/supabase/server";
 import { ActionError, assertAdmin, run } from "@/lib/auth/admin";
 import { attachCategories, attachCollections } from "@/lib/product-collections";
 import { slugify } from "@/lib/utils";
+import { isPartnerSlug } from "@/lib/partners";
 import type { Category, Collection, Product } from "@/lib/types";
 
 /**
@@ -27,7 +28,7 @@ const COLLECTION_FIELDS = [
   "position", "is_published",
 ] as const;
 
-const CATEGORY_FIELDS = ["slug", "name", "description", "position"] as const;
+const CATEGORY_FIELDS = ["slug", "name", "description", "position", "partner_slugs"] as const;
 
 function pick<K extends string>(input: Record<string, unknown>, keys: readonly K[]) {
   const out: Partial<Record<K, unknown>> = {};
@@ -52,7 +53,7 @@ function fail(error: { code?: string; message: string } | null) {
     error.message.includes("categor")
   ) {
     throw new ActionError(
-      "Categories aren't set up in the database yet. Run supabase/migrations/0004_product_categories.sql in Supabase.",
+      "Categories aren't fully set up in the database yet. Run migrations 0004 and 0005 (supabase/migrations) in Supabase → SQL Editor.",
     );
   }
   throw new ActionError(error.message);
@@ -113,7 +114,7 @@ export async function saveProduct(
         const { count, error } = await db.from("categories").select("id", { count: "exact", head: true });
         // Before migration 0004 there's no column to write; save without it.
         if (error) delete payload.category_id;
-        else if (count) throw new ActionError("Choose a category for this product.");
+        else if (count) throw new ActionError("Choose a therapeutic area for this product.");
       }
     }
 
@@ -233,6 +234,11 @@ export async function saveCategory(input: Record<string, unknown>, id?: string) 
     payload.name = name;
     payload.slug = slugify(String(payload.slug ?? "").trim() || name).replace(/^-|-$/g, "");
     if (!payload.slug) throw new ActionError("Give the category a name with letters or numbers.");
+    if ("partner_slugs" in payload) {
+      // Only known suppliers, each once, in the order they were picked.
+      const picked = Array.isArray(payload.partner_slugs) ? payload.partner_slugs : [];
+      payload.partner_slugs = [...new Set(picked.filter((p): p is string => typeof p === "string" && isPartnerSlug(p)))];
+    }
 
     const db = createAdminClient();
     if (!id && payload.position === undefined) {

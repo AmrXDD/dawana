@@ -6,8 +6,8 @@ import Channels from "@/components/site/Channels";
 import CTABand from "@/components/site/CTABand";
 import Reveal from "@/components/motion/Reveal";
 import PulseLine from "@/components/motion/PulseLine";
-import { THERAPEUTIC_AREAS } from "@/lib/brand";
-import { getCatalogPresence } from "@/lib/catalog";
+import { getAreas } from "@/lib/areas";
+import { areaHref } from "@/lib/catalog-presence";
 
 export const metadata: Metadata = {
   title: "Therapeutics",
@@ -16,14 +16,14 @@ export const metadata: Metadata = {
 };
 
 export default async function TherapeuticsPage() {
-  // "View products" only once something is published in the admin.
-  const { hasProducts } = await getCatalogPresence();
+  // Areas with a published product or a supplier, in admin order.
+  const areas = await getAreas();
 
   return (
     <>
       <PageHero
         eyebrow="Our services"
-        title="Six therapeutic areas, one standard of care."
+        title={`${areas.length === 6 ? "Six" : areas.length} therapeutic ${areas.length === 1 ? "area" : "areas"}, one standard of care.`}
         lede="Each portfolio is built around partners whose manufacturing and clinical evidence meet the expectations of Kuwait's regulators and clinicians alike."
       />
 
@@ -32,10 +32,10 @@ export default async function TherapeuticsPage() {
       <section className="relative pb-8">
         <div className="u-shell">
           <ul className="border-t border-[color:var(--color-hairline)]">
-            {THERAPEUTIC_AREAS.map((area) => (
+            {areas.map((area) => (
               <li
-                key={area.id}
-                id={area.id}
+                key={area.slug}
+                id={area.slug}
                 className="scroll-mt-32 border-b border-[color:var(--color-hairline)]"
               >
                 <Reveal>
@@ -46,11 +46,25 @@ export default async function TherapeuticsPage() {
 
                     <div className="max-w-3xl">
                       <h2 className="font-display text-[clamp(1.75rem,3.4vw,2.75rem)] font-semibold leading-tight tracking-tight text-deep">
-                        {area.name}
+                        <Link href={areaHref(area.slug)} className="transition-colors duration-300 hover:text-mint-600">
+                          {area.name}
+                        </Link>
                       </h2>
                       <p className="mt-4 max-w-xl text-[1rem] leading-relaxed text-ink-soft">
                         {area.blurb}
                       </p>
+
+                      {area.partners.length > 0 && (
+                        <p className="mt-5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[0.85rem] text-ink-soft">
+                          <span className="u-eyebrow mr-1 text-mint-600">Suppliers</span>
+                          {area.partners.map((p, i) => (
+                            <span key={p.slug}>
+                              {p.name}
+                              {i < area.partners.length - 1 && <span className="ml-2 text-mint-500">·</span>}
+                            </span>
+                          ))}
+                        </p>
+                      )}
 
                       <PulseLine
                         className="mt-8 h-10 w-full max-w-sm text-mint/35"
@@ -62,18 +76,16 @@ export default async function TherapeuticsPage() {
                       />
                     </div>
 
-                    {hasProducts && (
-                      <Link
-                        href={`/products?area=${area.id}`}
+                    <Link
+                      href={areaHref(area.slug)}
                         className="group inline-flex shrink-0 items-center gap-2 rounded-capsule border border-[color:var(--color-hairline)] px-5 py-3 text-[0.85rem] text-deep transition-colors duration-300 hover:border-mint-500 hover:bg-mint-50 md:mt-2"
                       >
-                        View products
+                        Explore {area.name}
                         <ArrowUpRight
                           className="size-4 transition-transform duration-300 group-hover:translate-x-0.5 group-hover:-translate-y-0.5"
                           aria-hidden="true"
                         />
                       </Link>
-                    )}
                   </div>
                 </Reveal>
               </li>

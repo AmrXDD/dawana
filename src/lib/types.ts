@@ -16,13 +16,15 @@ export interface Collection {
   product_count?: number;
 }
 
-/** What kind of product it is — Therapeutics, Nutraceuticals, … One per product. */
+/** A therapeutic area (Diabetes, Oral Care, …). Every product sits in one. */
 export interface Category {
   id: string;
   slug: string;
   name: string;
   description: string | null;
   position: number;
+  /** Suppliers that support it (partner logo ids). Null until migration 0005. */
+  partner_slugs?: string[] | null;
   created_at: string;
   updated_at: string;
   /** Admin only: products in this category, and how many of them are live. */

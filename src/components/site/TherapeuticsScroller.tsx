@@ -8,11 +8,9 @@ import { useGSAP } from "@gsap/react";
 import { ArrowRight, ArrowUpRight } from "lucide-react";
 import SplitText from "@/components/motion/SplitText";
 import { useCatalogPresence } from "@/components/site/CatalogPresence";
-import { THERAPEUTIC_AREAS } from "@/lib/brand";
+import { areaHref, countLabel } from "@/lib/catalog-presence";
 
 gsap.registerPlugin(ScrollTrigger, useGSAP);
-
-const TOTAL = String(THERAPEUTIC_AREAS.length).padStart(2, "0");
 
 /**
  * Pinned horizontal gallery of the six therapeutic areas.
@@ -23,8 +21,9 @@ const TOTAL = String(THERAPEUTIC_AREAS.length).padStart(2, "0");
  */
 export default function TherapeuticsScroller() {
   const root = useRef<HTMLElement>(null);
-  // "View products" only once something is published in the admin.
-  const { hasProducts } = useCatalogPresence();
+  // The areas the admin has given something to show (products or suppliers).
+  const { areas } = useCatalogPresence();
+  const TOTAL = countLabel(areas.length);
   const track = useRef<HTMLDivElement>(null);
   const viewport = useRef<HTMLDivElement>(null);
   const counter = useRef<HTMLSpanElement>(null);
@@ -153,7 +152,7 @@ export default function TherapeuticsScroller() {
 
       return () => mm.revert();
     },
-    { scope: root },
+    { scope: root, dependencies: [areas.length] },
   );
 
   return (
@@ -172,7 +171,7 @@ export default function TherapeuticsScroller() {
               mode="words"
               className="mt-5 font-display text-title font-semibold text-mint-50"
             >
-              Six therapeutic areas, one standard of care.
+              {`${areas.length === 6 ? "Six" : areas.length} therapeutic ${areas.length === 1 ? "area" : "areas"}, one standard of care.`}
             </SplitText>
           </div>
           <p className="max-w-sm text-[0.95rem] leading-relaxed text-mint-200/65">
@@ -207,10 +206,10 @@ export default function TherapeuticsScroller() {
               </div>
             </div>
 
-            {THERAPEUTIC_AREAS.map((area) => (
+            {areas.map((area) => (
               <article
-                key={area.id}
-                id={area.id}
+                key={area.slug}
+                id={area.slug}
                 data-card
                 className="u-fill-raised group relative flex shrink-0 flex-col justify-between overflow-hidden rounded-card border border-mint/20 p-8 shadow-[0_30px_60px_-30px_rgba(0,0,0,0.6)] backdrop-blur-[2px] transition-colors duration-500 hover:border-mint/55 lg:h-[24rem] lg:w-[24rem] lg:p-10"
               >
@@ -251,18 +250,17 @@ export default function TherapeuticsScroller() {
                   </p>
                 </div>
 
-                {hasProducts && (
-                  <Link
-                    href={`/products?area=${area.id}`}
-                    className="relative mt-8 inline-flex items-center gap-2 text-[0.88rem] font-medium text-mint transition-colors duration-300 hover:text-mint-200"
-                  >
-                    View products
-                    <ArrowUpRight
-                      className="size-4 transition-transform duration-300 group-hover:translate-x-0.5 group-hover:-translate-y-0.5"
-                      aria-hidden="true"
-                    />
-                  </Link>
-                )}
+                {/* The whole card opens the area's page */}
+                <Link
+                  href={areaHref(area.slug)}
+                  className="mt-8 inline-flex items-center gap-2 text-[0.88rem] font-medium text-mint transition-colors duration-300 after:absolute after:inset-0 after:rounded-card after:content-[''] hover:text-mint-200"
+                >
+                  Explore {area.name}
+                  <ArrowUpRight
+                    className="size-4 transition-transform duration-300 group-hover:translate-x-0.5 group-hover:-translate-y-0.5"
+                    aria-hidden="true"
+                  />
+                </Link>
               </article>
             ))}
 

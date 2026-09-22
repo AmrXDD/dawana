@@ -1,4 +1,5 @@
-import { NAV_LINKS } from "@/lib/brand";
+import { NAV_LINKS, THERAPEUTIC_AREAS } from "@/lib/brand";
+import { DEFAULT_AREA_PARTNERS } from "@/lib/partners";
 
 /**
  * Whether the public catalogue has anything to show.
@@ -8,15 +9,25 @@ import { NAV_LINKS } from "@/lib/brand";
  * "View products" buttons, no /products page. Publishing the first one brings
  * all of it back exactly as designed.
  *
- * Categories follow the same rule one level down: a category appears (in the
- * nav, the footer and as a tab on /products) only while it has a published
- * product in it, and disappears again when its last one is unpublished.
+ * Therapeutic areas (the admin's categories) follow the same idea: an area is
+ * on the site — in the nav, the footer, the home page rail, the therapeutics
+ * page and at its own /therapeutics/<slug> page — while it has something to
+ * show: a published product, or suppliers assigned to it in the admin.
  *
  * Pure and import-safe on both server and client.
  */
 export interface CatalogCategory {
   slug: string;
   name: string;
+}
+
+/** A therapeutic area as the public site shows it. */
+export interface PublicArea {
+  slug: string;
+  name: string;
+  blurb: string;
+  /** "01", "02"… in display order among the areas that are shown. */
+  index: string;
 }
 
 export interface CatalogPresence {
@@ -26,13 +37,23 @@ export interface CatalogPresence {
   categories: CatalogCategory[];
   /** Published products that aren't in any category yet. */
   hasUncategorized: boolean;
+  /** Therapeutic areas with a published product or a supplier, in admin order. */
+  areas: PublicArea[];
 }
+
+const pad = (n: number) => String(n).padStart(2, "0");
+
+/** The areas from the company profile — what shows before the admin has any say. */
+export const STATIC_AREAS: PublicArea[] = THERAPEUTIC_AREAS.filter(
+  (a) => (DEFAULT_AREA_PARTNERS[a.id]?.length ?? 0) > 0,
+).map((a, i) => ({ slug: a.id, name: a.name, blurb: a.blurb, index: pad(i + 1) }));
 
 export const NO_CATALOG: CatalogPresence = {
   hasProducts: false,
   hasCollections: false,
   categories: [],
   hasUncategorized: false,
+  areas: STATIC_AREAS,
 };
 
 /** The /products page exists if it has either products or collections to list. */
@@ -40,28 +61,18 @@ export function hasCatalog(presence: CatalogPresence) {
   return presence.hasProducts || presence.hasCollections;
 }
 
-export const categoryHref = (slug: string) => `/products?category=${encodeURIComponent(slug)}`;
+/** Every link to a therapeutic area goes to its own page. */
+export const areaHref = (slug: string) => `/therapeutics/${encodeURIComponent(slug)}`;
 
-/**
- * The catalogue's entries in site navigation. "Products" splits into one link
- * per live category; a plain "Products" link remains only when there's
- * nothing categorised to split it into, and "All products" joins the
- * categories when some published products have no category (so they're
- * still reachable).
- */
-export function catalogLinks(presence: CatalogPresence): { href: string; label: string }[] {
-  if (!hasCatalog(presence)) return [];
-  if (presence.categories.length === 0) return [{ href: "/products", label: "Products" }];
+/** A category is a therapeutic area, so it links to the same page. */
+export const categoryHref = areaHref;
 
-  return [
-    ...presence.categories.map((c) => ({ href: categoryHref(c.slug), label: c.name })),
-    ...(presence.hasUncategorized ? [{ href: "/products", label: "All products" }] : []),
-  ];
-}
+/** "01" style index for a count, e.g. "06 areas". */
+export const countLabel = (n: number) => pad(n);
 
-/** Primary navigation with the catalogue entry expanded into its live categories. */
+/** Primary navigation, minus the catalogue while there's nothing published. */
 export function navLinksFor(presence: CatalogPresence) {
-  return NAV_LINKS.flatMap((link) =>
-    link.href === "/products" ? catalogLinks(presence) : [{ href: link.href, label: link.label }],
+  return NAV_LINKS.filter((link) => link.href !== "/products" || hasCatalog(presence)).map(
+    ({ href, label }) => ({ href, label }),
   );
 }

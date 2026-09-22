@@ -101,6 +101,10 @@ export default function ProductsManager({
     return matchesQuery && matchesArea && matchesCategory;
   });
 
+  // Once categories exist they are the therapeutic areas, and the old
+  // free-standing area field only lives on behind the scenes.
+  const usesCategories = categoriesAvailable && categories.length > 0;
+
   const categoryName = (id: string | null | undefined) =>
     categories.find((c) => c.id === id)?.name ?? null;
 
@@ -124,7 +128,7 @@ export default function ProductsManager({
       setCategories((prev) => [...prev, created]);
       setDraft((d) => ({ ...d, category_id: created.id }));
       setNewCategory(null);
-      toast.success(`Category "${created.name}" created.`);
+      toast.success(`"${created.name}" added.`);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Could not create the category.");
     } finally {
@@ -166,8 +170,8 @@ export default function ProductsManager({
       return;
     }
 
-    if (categoriesAvailable && categories.length > 0 && !draft.category_id) {
-      toast.error("Choose a category for this product.");
+    if (usesCategories && !draft.category_id) {
+      toast.error("Choose a therapeutic area for this product.");
       return;
     }
 
@@ -184,7 +188,9 @@ export default function ProductsManager({
       form: draft.form || null,
       pack_size: draft.pack_size || null,
       description: draft.description || null,
-      therapeutic_area: draft.therapeutic_area || null,
+      therapeutic_area: usesCategories
+        ? (THERAPEUTIC_AREAS.find((a) => a.id === categories.find((c) => c.id === category_id)?.slug)?.id ?? null)
+        : draft.therapeutic_area || null,
       manufacturer: draft.manufacturer || null,
       country_of_origin: draft.country_of_origin || null,
       registration_no: draft.registration_no || null,
@@ -256,33 +262,35 @@ export default function ProductsManager({
             tone="dark"
             value={categoryFilter}
             onValueChange={setCategoryFilter}
-            aria-label="Filter by category"
+            aria-label="Filter by therapeutic area"
             className="sm:w-52"
           >
-            <option value="">All categories</option>
+            <option value="">All areas</option>
             {categories.map((c) => (
               <option key={c.id} value={c.id}>
                 {c.name}
               </option>
             ))}
-            <option value={NO_CATEGORY}>No category</option>
+            <option value={NO_CATEGORY}>No area yet</option>
           </Select>
         )}
 
-        <Select
-          tone="dark"
-          value={area}
-          onValueChange={setArea}
-          aria-label="Filter by therapeutic area"
-          className="sm:w-52"
-        >
-          <option value="">All areas</option>
-          {THERAPEUTIC_AREAS.map((a) => (
-            <option key={a.id} value={a.id}>
-              {a.name}
-            </option>
-          ))}
-        </Select>
+        {!usesCategories && (
+          <Select
+            tone="dark"
+            value={area}
+            onValueChange={setArea}
+            aria-label="Filter by therapeutic area"
+            className="sm:w-52"
+          >
+            <option value="">All areas</option>
+            {THERAPEUTIC_AREAS.map((a) => (
+              <option key={a.id} value={a.id}>
+                {a.name}
+              </option>
+            ))}
+          </Select>
+        )}
 
         <Button variant="mint" onClick={startCreate}>
           <Plus className="size-4" aria-hidden="true" />
@@ -304,7 +312,7 @@ export default function ProductsManager({
             <table className="w-full min-w-[52rem] border-collapse text-left text-sm">
               <thead>
                 <tr className="border-b border-[color:var(--color-night-line)]">
-                  {["Product", "Category", "Price", "Stock", "Status", ""].map((h) => (
+                  {["Product", "Area", "Price", "Stock", "Status", ""].map((h) => (
                     <th
                       key={h}
                       scope="col"
@@ -336,12 +344,12 @@ export default function ProductsManager({
                       </span>
                     </td>
                     <td className="py-3.5 pr-4 text-[0.82rem] text-mint-200/60">
-                      {categoryName(p.category_id) ?? (
-                        <span className={cn(categoriesAvailable && categories.length > 0 && "text-signal-warn")}>
-                          {categoriesAvailable && categories.length > 0 ? "No category" : "—"}
-                        </span>
-                      )}
-                      {p.therapeutic_area && (
+                      {categoryName(p.category_id) ??
+                        (usesCategories ? (
+                          <span className="text-signal-warn">No area yet</span>
+                        ) : null)}
+                      {!categoryName(p.category_id) && !usesCategories && !p.therapeutic_area && "—"}
+                      {!usesCategories && p.therapeutic_area && (
                         <span className="mt-1 block truncate text-[0.74rem] text-mint-300/50">
                           {THERAPEUTIC_AREAS.find((a) => a.id === p.therapeutic_area)?.name ??
                             p.therapeutic_area}
@@ -481,9 +489,9 @@ export default function ProductsManager({
                 <div className="flex flex-col gap-2">
                   {categories.length > 0 && (
                     <SelectField
-                      label="Category"
+                      label="Therapeutic area"
                       required
-                      hint="Where it shows on the site. A category appears there once it has a published product."
+                      hint="Its category. The product shows on that area's page and under it in the portfolio."
                       value={draft.category_id}
                       onValueChange={(value) => setDraft({ ...draft, category_id: value })}
                     >
@@ -507,13 +515,13 @@ export default function ProductsManager({
                     >
                       <Plus className="size-3.5" aria-hidden="true" />
                       {categories.length === 0
-                        ? "No categories yet — create the first one"
-                        : "New category"}
+                        ? "No areas yet — create the first one"
+                        : "New area"}
                     </button>
                   ) : (
                     <div className="flex items-end gap-2">
                       <TextField
-                        label="New category"
+                        label="New therapeutic area"
                         autoFocus
                         className="flex-1"
                         value={newCategory}
@@ -525,7 +533,7 @@ export default function ProductsManager({
                             void addCategory();
                           }
                         }}
-                        placeholder="e.g. Therapeutics"
+                        placeholder="e.g. Dermatology"
                       />
                       <Button
                         type="button"
@@ -549,8 +557,9 @@ export default function ProductsManager({
                 </div>
               ) : (
                 <p className="rounded-tight border border-dashed border-signal-warn/40 px-4 py-3 text-[0.8rem] leading-relaxed text-mint-200/70">
-                  Categories need a one-time database update: run{" "}
-                  <code className="font-mono text-mint">0004_product_categories.sql</code> in Supabase.
+                  Therapeutic areas need a one-time database update: run{" "}
+                  <code className="font-mono text-mint">0004_product_categories.sql</code> and{" "}
+                  <code className="font-mono text-mint">0005_therapeutic_areas.sql</code> in Supabase.
                 </p>
               )}
 
@@ -595,7 +604,8 @@ export default function ProductsManager({
                 onChange={(e) => setDraft({ ...draft, description: e.target.value })}
               />
 
-              <div className="grid gap-4">
+              {/* Before the areas are categories, the old picker stands in. */}
+              {!usesCategories && (
                 <SelectField
                   label="Therapeutic area"
                   value={draft.therapeutic_area}
@@ -608,9 +618,7 @@ export default function ProductsManager({
                     </option>
                   ))}
                 </SelectField>
-
-
-              </div>
+              )}
 
               <fieldset className="flex flex-col gap-2">
                 <legend className="mb-1.5 text-[0.78rem] font-medium text-mint-200/80">

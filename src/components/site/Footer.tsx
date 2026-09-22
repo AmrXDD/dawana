@@ -2,8 +2,8 @@ import Link from "next/link";
 import { Instagram, Mail, MapPin, Phone } from "lucide-react";
 import { Wordmark } from "@/components/ui/Logo";
 import SeamPulse from "@/components/site/SeamPulse";
-import { BRAND, CONTACT, THERAPEUTIC_AREAS } from "@/lib/brand";
-import { navLinksFor, type CatalogPresence } from "@/lib/catalog-presence";
+import { BRAND, CONTACT } from "@/lib/brand";
+import { areaHref, navLinksFor, type CatalogPresence } from "@/lib/catalog-presence";
 
 /* The footer mirrors the printed letterhead: contact block with icons on the
    left, ECG trace crossing the full width, deep-teal ground. */
@@ -86,10 +86,10 @@ export default function Footer({ presence }: { presence: CatalogPresence }) {
         {/* Therapeutic index — doubles as an internal-link band */}
         <div className="mt-20 border-t border-[color:var(--color-night-line)] pt-8">
           <ul className="flex flex-wrap gap-x-7 gap-y-3">
-            {THERAPEUTIC_AREAS.map((a) => (
-              <li key={a.id}>
+            {presence.areas.map((a) => (
+              <li key={a.slug}>
                 <Link
-                  href={`/therapeutics#${a.id}`}
+                  href={areaHref(a.slug)}
                   className="font-mono text-[0.72rem] uppercase tracking-[0.14em] text-mint-300/55 transition-colors duration-300 hover:text-mint"
                 >
                   {a.name}

@@ -2,7 +2,8 @@
 
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { toast } from "sonner";
-import { Eye, EyeOff, GripVertical, Pencil, Plus, Trash2, X } from "lucide-react";
+import Image from "next/image";
+import { Check, ExternalLink, Eye, EyeOff, GripVertical, Pencil, Plus, Trash2, X } from "lucide-react";
 import Button from "@/components/ui/Button";
 import { Panel } from "@/components/admin/Shell";
 import { TextAreaField, TextField } from "@/components/ui/Field";
@@ -12,25 +13,31 @@ import {
   reorderCategories,
   saveCategory,
 } from "@/lib/actions/catalog";
+import { areaHref } from "@/lib/catalog-presence";
+import { PARTNER_LOGOS, partnersFor } from "@/lib/partners";
 import { cn, slugify } from "@/lib/utils";
 import type { Category } from "@/lib/types";
 
-const BLANK = { name: "", slug: "", description: "" };
+const BLANK = { name: "", slug: "", description: "", partner_slugs: [] as string[] };
 
 /**
- * Product categories. There's no publish switch: a category shows on the
- * site by itself as soon as one of its products is published, and hides
- * again when none are — the same rule as the catalogue as a whole.
+ * Categories are the therapeutic areas. There's no publish switch: an area
+ * shows on the site — with its own page — by itself as soon as it has a
+ * published product or a supplier assigned here, and hides again when it has
+ * neither.
  */
 export default function CategoriesManager({
   initialCategories,
   configured,
   available,
+  suppliersAvailable,
 }: {
   initialCategories: Category[];
   configured: boolean;
   /** False until migration 0004 has run. */
   available: boolean;
+  /** False until migration 0005 has run. */
+  suppliersAvailable: boolean;
 }) {
   const [rows, setRows] = useState<Category[]>(initialCategories);
   const [open, setOpen] = useState(false);
@@ -68,7 +75,12 @@ export default function CategoriesManager({
 
   function startEdit(c: Category) {
     setEditing(c);
-    setDraft({ name: c.name, slug: c.slug, description: c.description ?? "" });
+    setDraft({
+      name: c.name,
+      slug: c.slug,
+      description: c.description ?? "",
+      partner_slugs: c.partner_slugs ?? [],
+    });
     setOpen(true);
   }
 
@@ -86,6 +98,7 @@ export default function CategoriesManager({
           name: draft.name,
           slug: draft.slug.trim() || slugify(draft.name),
           description: draft.description.trim() || null,
+          ...(suppliersAvailable ? { partner_slugs: draft.partner_slugs } : {}),
         },
         editing?.id,
       );
@@ -136,19 +149,26 @@ export default function CategoriesManager({
 
   return (
     <>
-      {configured && !available && (
+      {configured && (!available || !suppliersAvailable) && (
         <div className="mb-5 rounded-card border border-signal-warn/30 bg-signal-warn/8 px-5 py-4 text-[0.85rem] leading-relaxed text-mint-100">
-          Categories aren&apos;t set up in the database yet. Run{" "}
-          <code className="font-mono text-[0.8rem] text-mint">supabase/migrations/0004_product_categories.sql</code>{" "}
-          in Supabase → SQL Editor, then reload this page.
+          {available ? "Suppliers per area need" : "Categories need"} a database update. Run{" "}
+          {!available && (
+            <>
+              <code className="font-mono text-[0.8rem] text-mint">0004_product_categories.sql</code> then{" "}
+            </>
+          )}
+          <code className="font-mono text-[0.8rem] text-mint">0005_therapeutic_areas.sql</code>{" "}
+          (in supabase/migrations) in Supabase → SQL Editor, then reload this page. 0005 also
+          adds the six therapeutic areas with their suppliers.
         </div>
       )}
 
       <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
         <p className="max-w-xl text-[0.85rem] leading-relaxed text-mint-200/55">
-          A category appears on the site — in the menu, the footer and as a tab on
-          the products page — as soon as it has a published product, and hides
-          again when it has none.
+          Each category is a therapeutic area with its own page on the site. It
+          shows — in the menu, the footer, the home page and at its page — while
+          it has a published product or at least one supplier, and hides when it
+          has neither.
         </p>
         <Button variant="mint" onClick={startCreate} disabled={!usable}>
           <Plus className="size-4" aria-hidden="true" />
@@ -162,7 +182,7 @@ export default function CategoriesManager({
             {!configured
               ? "Connect the database to manage categories."
               : available
-                ? "No categories yet. Create one — e.g. Therapeutics, Nutraceuticals, Cosmetics."
+                ? "No categories yet. Create one — e.g. Diabetes, Oral Care."
                 : "Categories will appear here once the migration has run."}
           </p>
         </Panel>
@@ -170,7 +190,8 @@ export default function CategoriesManager({
         <Panel>
           <ul className="divide-y divide-[color:var(--color-night-line)]">
             {rows.map((c, i) => {
-              const live = (c.published_count ?? 0) > 0;
+              const suppliers = partnersFor(c.partner_slugs);
+              const live = (c.published_count ?? 0) > 0 || suppliers.length > 0;
               return (
                 <li key={c.id} className="flex flex-wrap items-center gap-x-4 gap-y-3 py-4 first:pt-1 last:pb-1">
                   <span className="flex items-center gap-0.5">
@@ -205,7 +226,7 @@ export default function CategoriesManager({
                       </span>
                     </p>
                     <p className="mt-0.5 font-mono text-[0.7rem] text-mint-300/40">
-                      ?category={c.slug}
+                      /therapeutics/{c.slug}
                       <span className="text-mint-300/60">
                         {" · "}
                         {c.product_count ?? 0} {(c.product_count ?? 0) === 1 ? "product" : "products"}
@@ -215,13 +236,25 @@ export default function CategoriesManager({
                     {c.description && (
                       <p className="mt-1.5 line-clamp-1 text-[0.82rem] text-mint-200/50">{c.description}</p>
                     )}
+                    {suppliers.length > 0 && (
+                      <p className="mt-2 flex flex-wrap gap-1.5">
+                        {suppliers.map((p) => (
+                          <span
+                            key={p.slug}
+                            className="rounded-capsule border border-[color:var(--color-night-line)] px-2 py-0.5 text-[0.7rem] text-mint-200/70"
+                          >
+                            {p.name}
+                          </span>
+                        ))}
+                      </p>
+                    )}
                   </div>
 
                   <span
                     title={
                       live
-                        ? "Shown on the site because it has published products."
-                        : "Hidden on the site until one of its products is published."
+                        ? "Shown on the site: it has published products or suppliers."
+                        : "Hidden on the site until it has a published product or a supplier."
                     }
                     className={cn(
                       "inline-flex shrink-0 items-center gap-1.5 rounded-capsule px-2.5 py-1 font-mono text-[0.62rem] uppercase tracking-[0.14em]",
@@ -233,6 +266,18 @@ export default function CategoriesManager({
                   </span>
 
                   <span className="flex gap-1">
+                    {live && (
+                      <a
+                        href={areaHref(c.slug)}
+                        target="_blank"
+                        rel="noreferrer"
+                        aria-label={`View ${c.name} on the site`}
+                        title="View on the site"
+                        className="grid size-8 place-items-center rounded-tight text-mint-300/50 transition-colors hover:bg-white/6 hover:text-mint"
+                      >
+                        <ExternalLink className="size-4" />
+                      </a>
+                    )}
                     <button
                       type="button"
                       onClick={() => startEdit(c)}
@@ -272,7 +317,7 @@ export default function CategoriesManager({
 
           <form
             onSubmit={save}
-            className="relative w-full max-w-lg rounded-card border border-[color:var(--color-night-line)] bg-night p-6"
+            className="u-scroll-slim relative max-h-[92vh] w-full max-w-xl overflow-y-auto rounded-card border border-[color:var(--color-night-line)] bg-night p-6"
           >
             <header className="mb-6 flex items-center justify-between">
               <h2 className="font-display text-[1.15rem] font-semibold text-mint-50">
@@ -295,21 +340,76 @@ export default function CategoriesManager({
                 autoFocus
                 value={draft.name}
                 onChange={(e) => setDraft({ ...draft, name: e.target.value })}
-                placeholder="e.g. Therapeutics"
+                placeholder="e.g. Diabetes"
               />
               <TextField
                 label="Slug"
-                hint="Used in the link: /products?category=<slug>. Left blank, it's made from the name."
+                hint="Its page address: /therapeutics/<slug>. Left blank, it's made from the name."
                 value={draft.slug}
                 onChange={(e) => setDraft({ ...draft, slug: e.target.value })}
-                placeholder={slugify(draft.name) || "therapeutics"}
+                placeholder={slugify(draft.name) || "diabetes"}
               />
               <TextAreaField
                 label="Description"
-                hint="Shown under the category's heading on the site."
+                hint="Shown under the area's name on the site."
                 value={draft.description}
                 onChange={(e) => setDraft({ ...draft, description: e.target.value })}
               />
+
+              <fieldset className="flex flex-col gap-2">
+                <legend className="mb-1.5 text-[0.78rem] font-medium text-mint-200/80">
+                  Suppliers
+                  <span className="ml-2 font-normal text-mint-300/45">
+                    {draft.partner_slugs.length === 0
+                      ? "none selected"
+                      : `${draft.partner_slugs.length} selected — shown under this area on the site`}
+                  </span>
+                </legend>
+                {suppliersAvailable ? (
+                  <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+                    {PARTNER_LOGOS.map((p) => {
+                      const on = draft.partner_slugs.includes(p.slug);
+                      return (
+                        <button
+                          key={p.slug}
+                          type="button"
+                          aria-pressed={on}
+                          onClick={() =>
+                            setDraft({
+                              ...draft,
+                              partner_slugs: on
+                                ? draft.partner_slugs.filter((x) => x !== p.slug)
+                                : [...draft.partner_slugs, p.slug],
+                            })
+                          }
+                          className={cn(
+                            "relative flex flex-col items-center gap-1.5 rounded-tight border p-2 text-[0.72rem] transition-colors",
+                            on
+                              ? "border-mint/70 bg-mint/15 text-mint-50"
+                              : "border-[color:var(--color-night-line)] text-mint-200/60 hover:border-mint/30 hover:text-mint-100",
+                          )}
+                        >
+                          <span className="relative block h-9 w-full rounded-[6px] bg-white">
+                            <Image src={p.logo} alt="" fill sizes="120px" className="object-contain p-1.5" />
+                          </span>
+                          <span className="line-clamp-1">{p.name}</span>
+                          {on && (
+                            <Check
+                              className="absolute right-1 top-1 size-4 rounded-full bg-mint p-0.5 text-mint-950"
+                              strokeWidth={3}
+                              aria-hidden="true"
+                            />
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
+                ) : (
+                  <p className="rounded-tight border border-dashed border-signal-warn/40 px-4 py-3 text-[0.8rem] text-mint-200/70">
+                    Run <code className="font-mono text-mint">0005_therapeutic_areas.sql</code> to assign suppliers.
+                  </p>
+                )}
+              </fieldset>
             </div>
 
             <div className="mt-7 flex gap-3">

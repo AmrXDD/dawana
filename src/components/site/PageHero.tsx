@@ -13,11 +13,14 @@ export default function PageHero({
   eyebrow,
   title,
   lede,
+  back = { href: "/", label: "Back to reception" },
   children,
 }: {
   eyebrow: string;
   title: string;
   lede?: string;
+  /** Where the pill above the eyebrow leads. Home unless a page has a parent. */
+  back?: { href: string; label: string };
   children?: ReactNode;
 }) {
   return (
@@ -26,14 +29,14 @@ export default function PageHero({
         {/* Home, in the register of the rest of the site — a healthcare
             company's front door is its reception, not a "homepage". */}
         <Link
-          href="/"
+          href={back.href}
           className="group mb-8 inline-flex items-center gap-2.5 rounded-capsule border border-[color:var(--color-hairline)] bg-paper-pure/60 py-2 pl-3 pr-4 text-[0.8rem] text-ink-soft backdrop-blur-[2px] transition-colors duration-300 hover:border-mint-400 hover:bg-mint-50 hover:text-deep"
         >
           <ArrowLeft
             className="size-3.5 transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:-translate-x-0.5"
             aria-hidden="true"
           />
-          Back to reception
+          {back.label}
         </Link>
 
         <p className="u-eyebrow flex items-center gap-3 text-mint-600">

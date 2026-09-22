@@ -5,11 +5,14 @@
  */
 
 export interface PartnerLogo {
+  /** Stable id, also the logo's file name. Stored against categories in the admin. */
+  slug: string;
   name: string;
   logo: string;
 }
 
 const logo = (slug: string, name: string): PartnerLogo => ({
+  slug,
   name,
   logo: `/partners/${slug}.png`,
 });
@@ -36,3 +39,27 @@ export const PARTNER_LOGOS: readonly PartnerLogo[] = [
   logo("wug", "WUG"),
   logo("zahr", "Zahr"),
 ];
+
+const BY_SLUG = new Map(PARTNER_LOGOS.map((p) => [p.slug, p]));
+
+/** Partners for the given slugs, in the given order, skipping unknown ones. */
+export function partnersFor(slugs: readonly string[] | null | undefined): PartnerLogo[] {
+  return (slugs ?? []).map((s) => BY_SLUG.get(s)).filter((p): p is PartnerLogo => Boolean(p));
+}
+
+export const isPartnerSlug = (slug: string) => BY_SLUG.has(slug);
+
+/**
+ * Which suppliers support each therapeutic area, as listed by Dawana. This is
+ * the starting point only: migration 0005 seeds it into the categories table
+ * and from then on it's edited under Admin → Categories. The site falls back
+ * to it only while that migration hasn't been run.
+ */
+export const DEFAULT_AREA_PARTNERS: Record<string, readonly string[]> = {
+  "mom-and-baby": ["bebina", "gp", "ibn-al-haytham", "novatec"],
+  diabetes: ["brudylab", "medico-labs", "ultra-medica", "west-coast"],
+  neurology: ["biomed", "ibn-al-haytham", "ultra-medica"],
+  nutraceuticals: ["ibn-al-haytham", "swiss-energy", "west-coast", "wug"],
+  ophthalmology: ["ibn-al-haytham", "medico-labs", "ultra-medica"],
+  "oral-care": ["bluem", "hager-werken", "miradent"],
+};

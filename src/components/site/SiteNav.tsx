@@ -3,8 +3,8 @@
 import { useMemo } from "react";
 import CardNav from "@/components/CardNav";
 import { useCatalogPresence } from "@/components/site/CatalogPresence";
-import { BRAND, CONTACT, PALETTE, THERAPEUTIC_AREAS } from "@/lib/brand";
-import { catalogLinks, type CatalogPresence } from "@/lib/catalog-presence";
+import { BRAND, CONTACT, PALETTE } from "@/lib/brand";
+import { areaHref, countLabel, hasCatalog, type CatalogPresence } from "@/lib/catalog-presence";
 
 /**
  * Brand-configured wrapper around react-bits CardNav.
@@ -27,22 +27,23 @@ const itemsFor = (presence: CatalogPresence) => [
   },
   {
     label: "Portfolio",
-    meta: `${String(THERAPEUTIC_AREAS.length).padStart(2, "0")} areas`,
+    meta: `${countLabel(presence.areas.length)} areas`,
     bgColor: "#18564c",
     textColor: "#dbf3ec",
     grow: 1.55,
-    // Every area is one click away, so the card reads full before anything
-    // is published; catalogue links join once the admin publishes something.
-    grid: THERAPEUTIC_AREAS.map((a) => ({
+    // Each area opens its own page. Which areas show is decided in the admin
+    // (an area needs a published product or a supplier); catalogue links
+    // join once the admin publishes something.
+    grid: presence.areas.map((a) => ({
       label: a.name,
       index: a.index,
-      href: `/therapeutics#${a.id}`,
+      href: areaHref(a.slug),
     })),
     links: [
       { label: "All therapeutic areas", href: "/therapeutics", ariaLabel: "Therapeutic areas" },
-      // "Products" splits into its live categories; each appears with its
-      // first published product.
-      ...catalogLinks(presence).map((l) => ({ ...l, ariaLabel: l.label })),
+      ...(hasCatalog(presence)
+        ? [{ label: "Products", href: "/products", ariaLabel: "Product catalogue" }]
+        : []),
       ...(presence.hasCollections
         ? [{ label: "Collections", href: "/products#collections", ariaLabel: "Collections" }]
         : []),

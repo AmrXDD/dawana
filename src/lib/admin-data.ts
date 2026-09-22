@@ -94,10 +94,15 @@ export async function getCollections(): Promise<Listing<Collection>> {
 
 /**
  * Categories with how many products each holds and how many are live.
- * `available` is false until migration 0004 has run.
+ * `available` is false until migration 0004 has run, `suppliersAvailable`
+ * until 0005 has (it adds each category's suppliers).
  */
-export async function getCategories(): Promise<Listing<Category> & { available: boolean }> {
-  if (!isAdminDataConfigured()) return { ...empty<Category>(false), available: false };
+type CategoryListing = Listing<Category> & { available: boolean; suppliersAvailable: boolean };
+
+export async function getCategories(): Promise<CategoryListing> {
+  if (!isAdminDataConfigured()) {
+    return { ...empty<Category>(false), available: false, suppliersAvailable: false };
+  }
 
   try {
     const supabase = createAdminClient();
@@ -106,12 +111,12 @@ export async function getCategories(): Promise<Listing<Category> & { available: 
       .select("*", { count: "exact" })
       .order("position", { ascending: true });
 
-    if (error) return { ...empty<Category>(true), available: false };
+    if (error) return { ...empty<Category>(true), available: false, suppliersAvailable: false };
 
-    const { data: products } = await supabase
-      .from("products")
-      .select("category_id, is_published")
-      .not("category_id", "is", null);
+    const [{ data: products }, suppliers] = await Promise.all([
+      supabase.from("products").select("category_id, is_published").not("category_id", "is", null),
+      supabase.from("categories").select("partner_slugs").limit(1),
+    ]);
     const total = new Map<string, number>();
     const live = new Map<string, number>();
     for (const p of products ?? []) {
@@ -129,11 +134,13 @@ export async function getCategories(): Promise<Listing<Category> & { available: 
       configured: true,
       error: null,
       available: true,
+      suppliersAvailable: !suppliers.error,
     };
   } catch (e) {
     return {
       ...empty<Category>(true, e instanceof Error ? e.message : "Unknown error"),
       available: false,
+      suppliersAvailable: false,
     };
   }
 }

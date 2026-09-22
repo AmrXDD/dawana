@@ -256,9 +256,11 @@ export default function PageTransition({ children }: { children: ReactNode }) {
       e.preventDefault();
       if (phase.current !== "idle") return;
 
-      // Section links name the section ("Mission & Vision"), pages the page.
-      const text = (a.dataset.transitionLabel ?? a.textContent ?? "").trim();
-      const label = url.hash && text && text.length <= 32 ? text : labelFor(url.pathname);
+      // Section links name the section ("Mission & Vision"), links that
+      // carry a label name themselves ("Diabetes"), other pages the page.
+      const explicit = a.dataset.transitionLabel?.trim();
+      const text = (explicit ?? a.textContent ?? "").trim();
+      const label = (url.hash || explicit) && text && text.length <= 32 ? text : labelFor(url.pathname);
 
       navigate(url.pathname + url.search + url.hash, url.pathname, { label, samePage });
     };

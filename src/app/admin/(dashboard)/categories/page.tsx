@@ -14,12 +14,13 @@ export default async function AdminCategoriesPage() {
     <>
       <PageHead
         title="Categories"
-        description="What kind of product each one is. Every product belongs to one, and the public site is split by them."
+        description="The therapeutic areas. Every product belongs to one, each has its own page on the site, and each lists the suppliers that support it."
       />
       <CategoriesManager
         initialCategories={categories.rows}
         configured={categories.configured}
         available={categories.available}
+        suppliersAvailable={categories.suppliersAvailable}
       />
     </>
   );

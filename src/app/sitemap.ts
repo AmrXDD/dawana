@@ -1,7 +1,7 @@
 import type { MetadataRoute } from "next";
-import { BRAND, THERAPEUTIC_AREAS } from "@/lib/brand";
+import { BRAND } from "@/lib/brand";
 import { getCatalogPresence, getPublishedProductSlugs } from "@/lib/catalog";
-import { categoryHref, hasCatalog } from "@/lib/catalog-presence";
+import { areaHref, hasCatalog } from "@/lib/catalog-presence";
 
 // Refreshed with the rest of the site when the catalogue changes.
 export const revalidate = 300;
@@ -30,16 +30,9 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       changeFrequency: (path === "" ? "weekly" : "monthly") as "weekly" | "monthly",
       priority: path === "" ? 1 : 0.7,
     })),
-    ...(presence.hasProducts
-      ? THERAPEUTIC_AREAS.map((a) => ({
-          url: `${BRAND.url}/products?area=${a.id}`,
-          lastModified: now,
-          changeFrequency: "monthly" as const,
-          priority: 0.5,
-        }))
-      : []),
-    ...presence.categories.map((c) => ({
-      url: `${BRAND.url}${categoryHref(c.slug)}`,
+    // Each therapeutic area's own page, for the areas that are shown.
+    ...presence.areas.map((a) => ({
+      url: `${BRAND.url}${areaHref(a.slug)}`,
       lastModified: now,
       changeFrequency: "monthly" as const,
       priority: 0.6,

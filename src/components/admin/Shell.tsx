@@ -33,7 +33,7 @@ const NAV: {
   { href: "/admin", label: "Overview", Icon: LayoutGrid, exact: true },
   { href: "/admin/enquiries", label: "Enquiries", Icon: Inbox },
   { href: "/admin/products", label: "Products", Icon: Package, needs: "catalog" },
-  { href: "/admin/categories", label: "Categories", Icon: Tags, needs: "catalog" },
+  { href: "/admin/categories", label: "Areas & categories", Icon: Tags, needs: "catalog" },
   { href: "/admin/collections", label: "Collections", Icon: Layers, needs: "catalog" },
   { href: "/admin/receipts", label: "Receipts", Icon: FileText, needs: "documents" },
   { href: "/admin/contracts", label: "Contracts", Icon: FileSignature, needs: "documents" },

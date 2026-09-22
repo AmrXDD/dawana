@@ -8,7 +8,7 @@ import Reveal from "@/components/motion/Reveal";
 import PulseLine from "@/components/motion/PulseLine";
 import { getProduct } from "@/lib/catalog";
 import { BRAND, CONTACT, THERAPEUTIC_AREAS } from "@/lib/brand";
-import { categoryHref } from "@/lib/catalog-presence";
+import { areaHref } from "@/lib/catalog-presence";
 
 /* Rendered on first visit and cached; the admin's save refreshes it. */
 export const revalidate = 300;
@@ -37,15 +37,14 @@ export default async function ProductPage({ params }: Props) {
 
   const { product: p, related } = found;
   const area = THERAPEUTIC_AREAS.find((a) => a.id === p.therapeutic_area);
-  const category = p.category ?? null;
-  // Where "back" goes: the product's category first, then its area.
-  const home = category
-    ? { href: categoryHref(category.slug), name: category.name }
+  // The product's category is its therapeutic area, and has its own page.
+  // (Products saved before categories fall back to the old area field.)
+  const home = p.category
+    ? { href: areaHref(p.category.slug), name: p.category.name }
     : area
-      ? { href: `/products?area=${area.id}`, name: area.name }
+      ? { href: areaHref(area.id), name: area.name }
       : null;
-  // Related products are drawn from the area when there is one, else the category.
-  const relatedHome = area ? { href: `/products?area=${area.id}`, name: area.name } : home;
+  const relatedHome = home;
   const enquireHref = `/contact?product=${encodeURIComponent(p.slug)}&name=${encodeURIComponent(p.name)}`;
 
   const specs = [
@@ -78,19 +77,11 @@ export default async function ProductPage({ params }: Props) {
               <Link href="/products" className="transition-colors hover:text-deep">
                 Portfolio
               </Link>
-              {category && (
+              {home && (
                 <>
                   <span className="mx-2 text-mint-500">/</span>
-                  <Link href={categoryHref(category.slug)} className="transition-colors hover:text-deep">
-                    {category.name}
-                  </Link>
-                </>
-              )}
-              {area && (
-                <>
-                  <span className="mx-2 text-mint-500">/</span>
-                  <Link href={`/products?area=${area.id}`} className="transition-colors hover:text-deep">
-                    {area.name}
+                  <Link href={home.href} className="transition-colors hover:text-deep">
+                    {home.name}
                   </Link>
                 </>
               )}
@@ -144,7 +135,7 @@ export default async function ProductPage({ params }: Props) {
             <div className="flex flex-col">
               <p className="u-eyebrow flex items-center gap-3 text-mint-600">
                 <span className="a-blip inline-block size-1.5 rounded-full bg-mint" />
-                {[category?.name, area?.name].filter(Boolean).join(" · ") || "Portfolio"}
+                {home?.name ?? "Portfolio"}
               </p>
 
               <SplitText

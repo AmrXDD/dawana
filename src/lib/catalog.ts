@@ -2,6 +2,7 @@ import { cache } from "react";
 import { createPublicClient, isSupabaseConfigured } from "@/lib/supabase/server";
 import { NO_CATALOG, type CatalogPresence } from "@/lib/catalog-presence";
 import { attachCategories, attachCollections } from "@/lib/product-collections";
+import { getAreas, toPublicArea } from "@/lib/areas";
 import type { Category, Collection, Product } from "@/lib/types";
 
 /**
@@ -15,41 +16,55 @@ import type { Category, Collection, Product } from "@/lib/types";
  * page.
  */
 export const getCatalogPresence = cache(async (): Promise<CatalogPresence> => {
-  if (!isSupabaseConfigured()) return NO_CATALOG;
+  const areas = (await getAreas()).map(toPublicArea);
+  if (!isSupabaseConfigured()) return { ...NO_CATALOG, areas };
 
   try {
     const supabase = createPublicClient();
-    const [products, collections, categories] = await Promise.all([
+    const [products, collections, live] = await Promise.all([
       supabase.from("products").select("id", { count: "exact", head: true }).eq("is_published", true),
       supabase.from("collections").select("id", { count: "exact", head: true }).eq("is_published", true),
-      // RLS returns only categories that hold a published product.
-      supabase.from("categories").select("id, slug, name").order("position", { ascending: true }),
+      getLiveCategories(),
     ]);
     const hasProducts = !products.error && (products.count ?? 0) > 0;
-    const live = categories.error ? [] : ((categories.data ?? []) as { id: string; slug: string; name: string }[]);
-
-    // Any published product outside those categories? (Before migration 0004
-    // the column doesn't exist, the query errors, and everything counts as
-    // uncategorised — which leaves the plain "Products" link in place.)
-    let hasUncategorized = hasProducts;
-    if (hasProducts && live.length > 0) {
-      const { count, error } = await supabase
-        .from("products")
-        .select("id", { count: "exact", head: true })
-        .eq("is_published", true)
-        .is("category_id", null);
-      hasUncategorized = Boolean(error) || (count ?? 0) > 0;
-    }
 
     return {
       hasProducts,
       hasCollections: !collections.error && (collections.count ?? 0) > 0,
-      categories: hasProducts ? live.map(({ slug, name }) => ({ slug, name })) : [],
-      hasUncategorized,
+      categories: hasProducts ? live.categories.map(({ slug, name }) => ({ slug, name })) : [],
+      hasUncategorized: hasProducts && live.hasUncategorized,
+      areas,
     };
   } catch {
-    return NO_CATALOG;
+    return { ...NO_CATALOG, areas };
   }
+});
+
+/**
+ * Categories that hold at least one published product, in admin order, and
+ * whether any published product has no category. Decided from the products
+ * themselves: after migration 0005 every category is publicly readable, so
+ * "live" can't be left to RLS. Before migration 0004 there's no category_id,
+ * the lookup errors and everything reads as uncategorised.
+ */
+const getLiveCategories = cache(async (): Promise<{ categories: Category[]; hasUncategorized: boolean }> => {
+  const supabase = createPublicClient();
+  const { data: published, error } = await supabase
+    .from("products")
+    .select("category_id")
+    .eq("is_published", true);
+  if (error) return { categories: [], hasUncategorized: true };
+
+  const ids = new Set((published ?? []).map((p) => p.category_id as string | null).filter(Boolean) as string[]);
+  const hasUncategorized = (published ?? []).some((p) => !p.category_id);
+  if (ids.size === 0) return { categories: [], hasUncategorized };
+
+  const { data } = await supabase
+    .from("categories")
+    .select("*")
+    .in("id", [...ids])
+    .order("position", { ascending: true });
+  return { categories: (data ?? []) as Category[], hasUncategorized };
 });
 
 /**
@@ -89,25 +104,25 @@ export async function getCatalog(filter: {
   try {
     const supabase = createPublicClient();
 
-    const [{ data: collectionRows }, { data: categoryRows, error: categoryError }] = await Promise.all([
+    const [{ data: collectionRows }, live] = await Promise.all([
       supabase
         .from("collections")
         .select("*")
         .eq("is_published", true)
         .order("position", { ascending: true }),
-      supabase.from("categories").select("*").order("position", { ascending: true }),
+      getLiveCategories(),
     ]);
     const collections = (collectionRows ?? []) as Collection[];
     const activeCollection = filter.collection
       ? (collections.find((c) => c.slug === filter.collection) ?? null)
       : null;
-    const categories = categoryError ? [] : ((categoryRows ?? []) as Category[]);
-    const activeCategory = filter.category
-      ? (categories.find((c) => c.slug === filter.category) ?? null)
-      : null;
+    const categories = live.categories;
+    // Old ?area= links name a therapeutic area, which is now a category.
+    const wanted = filter.category ?? filter.area;
+    const activeCategory = wanted ? (categories.find((c) => c.slug === wanted) ?? null) : null;
 
     // An unknown category, or one with nothing published, shows nothing.
-    if (filter.category && !activeCategory) {
+    if (wanted && !activeCategory && !(filter.area && categories.length === 0)) {
       return { ...EMPTY_CATALOG, collections, categories, configured: true };
     }
 
@@ -118,7 +133,8 @@ export async function getCatalog(filter: {
       .order("is_featured", { ascending: false })
       .order("name", { ascending: true });
 
-    if (filter.area) productQuery = productQuery.eq("therapeutic_area", filter.area);
+    // Before categories exist, ?area= still filters on the old column.
+    if (filter.area && !activeCategory) productQuery = productQuery.eq("therapeutic_area", filter.area);
     if (activeCategory) productQuery = productQuery.eq("category_id", activeCategory.id);
 
     if (filter.collection) {
@@ -167,11 +183,11 @@ export async function getProduct(slug: string) {
       await attachCollections(supabase, [data as Product]),
     );
 
-    // Siblings from the same therapeutic area, or failing that the same category.
+    // Siblings from the same therapeutic area (its category).
     let related: Product[] = [];
-    const [column, value] = product.therapeutic_area
-      ? ["therapeutic_area", product.therapeutic_area]
-      : ["category_id", product.category_id];
+    const [column, value] = product.category_id
+      ? ["category_id", product.category_id]
+      : ["therapeutic_area", product.therapeutic_area];
     if (value) {
       const { data: rows } = await supabase
         .from("products")
