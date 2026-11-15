@@ -36,7 +36,7 @@ export const CONTACT = {
 
 export const SIGNATORY = {
   name: "Bisher Alemam",
-  title: "Managing Director",
+  title: "Operations Manager",
 } as const;
 
 export const ABOUT = {
