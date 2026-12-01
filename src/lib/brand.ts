@@ -39,6 +39,22 @@ export const SIGNATORY = {
   title: "Operations Manager",
 } as const;
 
+/**
+ * Dr. Bisher's email signature, word for word from his own. It signs every
+ * email the control room sends to a customer (replies and documents).
+ */
+export const EMAIL_SIGNATURE = {
+  name: "Dr. Bisher Al-Emam",
+  title: "Operations Manager",
+  company: "Dawana Pharmaceutical & Medical Supplier Company",
+  phones: ["+965-22255909", "+965-69028591"],
+  email: "dr.bisher@dawa-na.com",
+  website: "www.dawa-na.com",
+  address: "Kuwait, Sharq, Al-Arabiya Tower, 22nd Floor",
+  /** Served from /public, so emails can load it from the live site. */
+  photo: "/brand/email/bisher-al-emam.jpg",
+} as const;
+
 export const ABOUT = {
   lede:
     "Dawana was born in 2015. Built on more than 25 years of experience, our leadership team brings deep expertise and a forward-thinking approach to the healthcare sector in Kuwait.",

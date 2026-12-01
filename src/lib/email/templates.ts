@@ -23,10 +23,11 @@ import {
   para,
   productCard,
   quote,
-  signature,
+  signatureCard,
   subheading,
   textDetails,
   textEmail,
+  textSignature,
 } from "@/lib/email/layout";
 
 export interface Rendered {
@@ -221,7 +222,7 @@ export function enquiryReply(input: { enquiry: EnquiryData; reply: string; sende
     eyebrow("Reply from Dawana"),
     heading(original),
     para(input.reply),
-    signature(input.sender.name, input.sender.title),
+    signatureCard(),
     `<div style="height:32px;"></div>`,
     e.product ? card(e.product) : "",
     quote(
@@ -237,8 +238,7 @@ export function enquiryReply(input: { enquiry: EnquiryData; reply: string; sende
     text: textEmail([
       input.reply,
       "",
-      input.sender.name,
-      input.sender.title ? `${input.sender.title}, ${BRAND.legalName}` : BRAND.legalName,
+      textSignature(),
       "",
       `— You wrote${e.created_at ? ` on ${formatDate(e.created_at, "short")}` : ""}:`,
       e.message
@@ -297,7 +297,7 @@ export function receiptEmail(r: Receipt, d: DocDelivery): Rendered {
         ])
       : "",
     r.notes ? quote(r.notes, "Notes") : "",
-    r.authorized_by ? signature(r.authorized_by, "Authorised signatory") : signature(d.sender.name, d.sender.title),
+    signatureCard(),
   ].join("");
 
   return {
@@ -320,6 +320,8 @@ export function receiptEmail(r: Receipt, d: DocDelivery): Rendered {
       r.tax_rate ? `Tax ${r.tax_rate}%: ${money(sums.tax)}` : null,
       `Total paid: ${money(sums.grand)}`,
       r.notes ? `\nNotes: ${r.notes}` : null,
+      "",
+      textSignature(),
     ]),
   };
 }
@@ -349,7 +351,7 @@ export function contractEmail(c: Contract, d: DocDelivery): Rendered {
     callout(
       `<strong>Next step:</strong> review the terms and reply with any comments. When you're ready, ${d.attached ? "sign the attached copy" : "we'll send a copy for signature"} and return it to ${link(`mailto:${CONTACT.email}`, CONTACT.email)}.`,
     ),
-    signature(c.signatory_name || d.sender.name, c.signatory_title || d.sender.title),
+    signatureCard(),
   ].join("");
 
   return {
@@ -370,7 +372,7 @@ export function contractEmail(c: Contract, d: DocDelivery): Rendered {
       ...clauses.map((x, i) => `${i + 1}. ${x.heading}\n${x.body}\n`),
       `Reply with any comments, or sign and return to ${CONTACT.email}.`,
       "",
-      c.signatory_name || d.sender.name,
+      textSignature(),
     ]),
   };
 }
@@ -417,7 +419,7 @@ export function proposalEmail(p: Proposal, d: DocDelivery): Rendered {
     buttons(
       button(`mailto:${CONTACT.email}?subject=${encodeURIComponent(`Re: Proposal ${p.ref}`)}`, "Reply to discuss"),
     ),
-    signature(p.prepared_by || d.sender.name, d.sender.title),
+    signatureCard(),
   ].join("");
 
   return {
@@ -437,6 +439,8 @@ export function proposalEmail(p: Proposal, d: DocDelivery): Rendered {
       ...sections.map((s, i) => `${i + 1}. ${s.heading}\n${s.body}\n`),
       ...deliverables.map((x) => `- ${x.name}: ${money(Number(x.amount) || 0)}`),
       deliverables.length ? `Total: ${money(sums.grand)}` : null,
+      "",
+      textSignature(),
     ]),
   };
 }

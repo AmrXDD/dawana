@@ -1,5 +1,5 @@
 import "server-only";
-import { BRAND, CONTACT } from "@/lib/brand";
+import { BRAND, CONTACT, EMAIL_SIGNATURE } from "@/lib/brand";
 import { siteUrl } from "@/lib/email/config";
 
 /**
@@ -215,13 +215,68 @@ export function numbered(index: number, title: string, body: string) {
   </tr></table>`;
 }
 
-export function signature(name: string, title?: string | null) {
-  return `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:28px 0 0;">
-  <tr><td style="border-top:2px solid ${C.mint};padding-top:14px;">
-    <p style="margin:0;font-family:${SANS};font-size:14.5px;line-height:21px;font-weight:600;color:${C.deep};">${esc(name)}</p>
-    <p style="margin:2px 0 0;font-family:${SANS};font-size:13px;line-height:19px;color:${C.inkSoft};">${esc(title ? `${title}, ${BRAND.legalName}` : BRAND.legalName)}</p>
-    <p style="margin:2px 0 0;font-family:${SANS};font-size:13px;line-height:19px;color:${C.inkSoft};">${esc(CONTACT.phonePrimary)} · ${link(`mailto:${CONTACT.email}`, CONTACT.email)}</p>
-  </td></tr></table>`;
+/**
+ * Dr. Bisher's signature card: his photo, then name, title and company, a
+ * mint rule, and his direct lines. Icons are PNGs on the live site because
+ * Gmail and Outlook drop inline SVG.
+ */
+export function signatureCard() {
+  const s = EMAIL_SIGNATURE;
+  const site = siteUrl();
+  const icon = (name: string) =>
+    `<img src="${esc(site)}/brand/email/icon-${name}.png" width="16" height="16" alt="" style="display:block;width:16px;height:16px;border:0;">`;
+  const row = (name: string, html: string) => `<tr>
+    <td width="26" valign="top" style="padding:4px 0;">${icon(name)}</td>
+    <td valign="top" style="padding:3px 0;font-family:${SANS};font-size:13px;line-height:19px;color:${C.ink};">${html}</td>
+  </tr>`;
+  const plainLink = (href: string, label: string) =>
+    `<a href="${esc(href)}" style="color:${C.ink};text-decoration:underline;text-decoration-color:${C.mint};text-underline-offset:3px;">${esc(label)}</a>`;
+  const phones = s.phones
+    .map((p) => plainLink(`tel:${p.replace(/[^+\d]/g, "")}`, p))
+    .join(`<span style="color:${C.inkFaint};">&nbsp;&nbsp;|&nbsp;&nbsp;</span>`);
+
+  return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:32px 0 0;border-top:1px solid ${C.hairline};">
+  <tr><td style="padding-top:24px;">
+    <table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr>
+      <td width="86" valign="top" style="padding-right:22px;">
+        <img src="${esc(site)}${s.photo}" width="86" height="171" alt="${esc(s.name)}" style="display:block;width:86px;height:171px;border-radius:12px;border:0;background:${C.bone};">
+      </td>
+      <td valign="top">
+        <p style="margin:0;font-family:${DISPLAY};font-size:19px;line-height:25px;font-weight:700;letter-spacing:-0.01em;color:${C.deep};">${esc(s.name)}</p>
+        <p style="margin:3px 0 0;font-family:${SANS};font-size:13.5px;line-height:20px;font-weight:600;color:${C.mint700};">${esc(s.title)}</p>
+        <p style="margin:1px 0 0;font-family:${SANS};font-size:13px;line-height:19px;color:${C.inkSoft};">${esc(s.company)}</p>
+        <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:14px 0 12px;"><tr>
+          <td width="40" style="height:2px;background:${C.mint};font-size:0;line-height:0;">&nbsp;</td>
+        </tr></table>
+        <table role="presentation" cellpadding="0" cellspacing="0" border="0">
+          ${row("phone", phones)}
+          ${row("mail", plainLink(`mailto:${s.email}`, s.email))}
+          ${row("web", plainLink(`https://${s.website}`, s.website))}
+          ${row("pin", esc(s.address))}
+        </table>
+      </td>
+    </tr></table>
+  </td></tr>
+  <tr><td style="padding-top:22px;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr>
+    <td style="height:2px;background:${C.deep};font-size:0;line-height:0;">&nbsp;</td>
+  </tr></table></td></tr>
+</table>`;
+}
+
+/** The same signature for the plain-text version of an email. */
+export function textSignature() {
+  const s = EMAIL_SIGNATURE;
+  return [
+    "--",
+    s.name,
+    s.title,
+    s.company,
+    "",
+    `T  ${s.phones.join(" | ")}`,
+    `E  ${s.email}`,
+    `W  ${s.website}`,
+    `A  ${s.address}`,
+  ].join("\n");
 }
 
 // ─── Frame ─────────────────────────────────────────────────────────────────
